@@ -34,7 +34,7 @@ export const HomePage = () => {
     const city = selectedCity ?? profile?.city ?? "Malmö";
     const level = selectedLevel ?? profile?.level ?? "all";
 
-    // Hämta orterna 
+    // Hämta orterna
     useEffect(() => {
         supabase
             .from("cities")
@@ -111,17 +111,31 @@ export const HomePage = () => {
                     {/* Ortväljaren */}
                     <label className="mt-8 flex items-center gap-3 font-bold">
                         Ort
-                        <select
-                            value={city}
-                            onChange={(e) => setSelectedCity(e.target.value)}
-                            className="h-12 min-w-48 rounded-xl bg-white px-4 font-bold text-navy"
-                        >
-                            {cities.map((c) => (
-                                <option key={c.name} value={c.name}>
-                                    {c.name}
-                                </option>
-                            ))}
-                        </select>
+                        <div className="relative">
+                            <select
+                                value={city}
+                                onChange={(e) => setSelectedCity(e.target.value)}
+                                className="h-12 min-w-48 cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 font-bold text-navy outline-none"
+                            >
+                                {cities.map((c) => (
+                                    <option key={c.name} value={c.name}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <svg
+                                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
+                                viewBox="0 0 20 20"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                            >
+                                <path d="M6 8l4 4 4-4" />
+                            </svg>
+                        </div>
                     </label>
 
                     <Link to="/create" className="mt-6 font-bold text-white underline decoration-ball decoration-2 underline-offset-4">
