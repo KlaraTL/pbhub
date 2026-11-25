@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import type { GameDetails, Level } from "../types/game.types";
-import { getGame } from "../service/gameService";
+import { getGame, joinGame, leaveGame } from "../service/gameService";
 import LevelBadge from "../components/auth/LevelBadge";
 import HeroBackgroundSmall from "./partials/HeroBackgroundSmall";
 
@@ -90,11 +90,20 @@ const IconPin = () => (
 const GamePage = () => {
     const { id } = useParams();
     const { currentUser } = useAuth();
+    const navigate = useNavigate();
 
     // Vi sparar vilket id spelet hämtades för, så att vi vet när det laddas
     const [result, setResult] = useState<{ id: string; game: GameDetails | null } | null>(null);
+    const [isUpdating, setIsUpdating] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
+
     const isLoading = result?.id !== id;
     const game = result?.game ?? null;
+
+    const refreshGame = async (gameId: string) => {
+        const data = await getGame(gameId);
+        setResult({ id: gameId, game: data });
+    };
 
     useEffect(() => {
         if (!id) return;
@@ -127,6 +136,42 @@ const GamePage = () => {
     const free = Math.max(0, game.max_players - taken);
     const minutes = Math.round((new Date(game.ends_at).getTime() - new Date(game.starts_at).getTime()) / 60000);
     const organizer = game.organizer_name || game.profiles?.first_name || "Okänd";
+
+    const isJoined = !!currentUser && players.some((p) => p.user_id === currentUser.id);
+    const isOrganizer = !!currentUser && game.organizer_id === currentUser.id;
+    const isFull = taken >= game.max_players;
+
+    const handleToggleJoin = async () => {
+        setActionError(null);
+
+        if (!currentUser) {
+            navigate("/login");
+            return;
+        }
+
+        if (!id) return;
+
+        setIsUpdating(true);
+        try {
+            if (isJoined) {
+                await leaveGame(id, currentUser.id);
+            } else {
+                await joinGame(id, currentUser.id);
+            }
+            await refreshGame(id);
+        } catch (err: unknown) {
+            console.error("Fel vid uppdatering av speldeltagande:", err);
+            const message =
+                err && typeof err === "object" && "message" in err
+                    ? String((err as { message: unknown }).message)
+                    : "Kunde inte uppdatera din plats i spelet.";
+            setActionError(message);
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+
+    const buttonDisabled = isUpdating || (!isJoined && isFull) || (isJoined && isOrganizer);
 
     return (
         // Mörk bakgrund på hela sidan
@@ -166,14 +211,24 @@ const GamePage = () => {
                     </div>
                     <p className="mt-4 text-lg font-bold sm:text-xl">Arrangör: {organizer}</p>
 
-                    {/* Gul, rund knapp. Kopplas ihop i nästa steg. */}
-                    <button
-                        type="button"
-                        disabled
-                        className="mt-9 h-16 rounded-full bg-ball px-10 text-xl font-extrabold text-navy transition hover:brightness-105 disabled:cursor-not-allowed"
-                    >
-                        Gå med i spelet
-                    </button>
+                    <div className="mt-9 flex flex-wrap items-center gap-4">
+                        <button
+                            type="button"
+                            disabled={buttonDisabled}
+                            onClick={handleToggleJoin}
+                            className={`h-16 rounded-full px-10 text-xl font-extrabold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                                isJoined
+                                    ? "border-2 border-red-400/60 bg-red-500/20 text-red-200 hover:bg-red-500/30"
+                                    : "bg-ball text-navy hover:brightness-105"
+                            }`}
+                        >
+                            {isUpdating ? "Uppdaterar …" : isJoined ? "Lämna spelet" : isFull ? "Spelet är fullt" : "Gå med i spelet"}
+                        </button>
+
+                        {isJoined && <span className="text-base font-bold text-ball">Du är anmäld till spelet</span>}
+                    </div>
+
+                    {actionError && <p className="mt-4 max-w-xl rounded-xl bg-red-500/20 px-4 py-3 text-sm font-bold text-red-200">{actionError}</p>}
                 </div>
             </section>
 
@@ -221,14 +276,14 @@ const GamePage = () => {
                         <ul className="mt-6 flex flex-col gap-4">
                             {players.map((p) => {
                                 const name = p.profiles?.first_name ?? "Spelare";
-                                const isOrganizer = p.user_id === game.organizer_id;
+                                const participantIsOrganizer = p.user_id === game.organizer_id;
                                 const isMe = p.user_id === currentUser.id;
                                 return (
                                     <li key={p.user_id} className="flex items-center gap-4">
                                         <span
                                             className={
                                                 "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-extrabold " +
-                                                (isOrganizer ? "bg-navy text-ball" : "bg-[#2A3655] text-[#8AB0E3]")
+                                                (participantIsOrganizer ? "bg-navy text-ball" : "bg-[#2A3655] text-[#8AB0E3]")
                                             }
                                         >
                                             {initials(name)}
@@ -236,7 +291,7 @@ const GamePage = () => {
                                         <span>
                                             <span className="block text-lg font-bold">{isMe ? "Du" : name}</span>
                                             <span className="text-[#A3AEC4]">
-                                                {isOrganizer ? "Arrangör" : p.profiles ? LEVEL_LABELS[p.profiles.level] : ""}
+                                                {participantIsOrganizer ? "Arrangör" : p.profiles ? LEVEL_LABELS[p.profiles.level] : ""}
                                             </span>
                                         </span>
                                     </li>
