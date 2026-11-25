@@ -8,6 +8,8 @@ import HeroBackground from "./partials/HeroBackground";
 import GameCard from "../components/GameCard";
 import { getGames } from "../service/gameService";
 
+const CITY_STORAGE_KEY = "pbhub_selected_city";
+
 // Hjälpfunktion: midnatt för ett datum, så att vi kan jämföra dagar
 const startOfDay = (d: Date) => {
     const x = new Date(d);
@@ -18,9 +20,15 @@ const startOfDay = (d: Date) => {
 export const HomePage = () => {
     const { profile } = useAuth();
 
-    // Alla orter, och den ort man tittar på just nu
+    // Alla orter, och den ort man tittar på just nu (ihållande över navigering)
     const [cities, setCities] = useState<{ name: string }[]>([]);
-    const [selectedCity, setSelectedCity] = useState<string | null>(null);
+    const [selectedCity, setSelectedCity] = useState<string | null>(() => {
+        try {
+            return localStorage.getItem(CITY_STORAGE_KEY);
+        } catch {
+            return null;
+        }
+    });
 
     // Spel, laddningsstatus och felmeddelande
     const [games, setGames] = useState<Game[]>([]);
@@ -33,6 +41,15 @@ export const HomePage = () => {
 
     const city = selectedCity ?? profile?.city ?? "Malmö";
     const level = selectedLevel ?? profile?.level ?? "all";
+
+    const handleCityChange = (nextCity: string) => {
+        setSelectedCity(nextCity);
+        try {
+            localStorage.setItem(CITY_STORAGE_KEY, nextCity);
+        } catch {
+            // Ignorera om localStorage är blockerat
+        }
+    };
 
     // Se till att aktiv/vald ort (t.ex. "Eskilstuna" eller "Kivik") alltid finns i dropdown-listan
     const cityOptions = Array.from(new Set([...cities.map((c) => c.name), ...(profile?.city ? [profile.city] : []), ...(city ? [city] : [])]));
@@ -117,7 +134,7 @@ export const HomePage = () => {
                         <div className="relative">
                             <select
                                 value={city}
-                                onChange={(e) => setSelectedCity(e.target.value)}
+                                onChange={(e) => handleCityChange(e.target.value)}
                                 className="h-12 min-w-48 cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 font-bold text-navy outline-none"
                             >
                                 {cityOptions.map((cityName) => (
