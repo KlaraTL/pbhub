@@ -55,7 +55,7 @@ export const Navigation = () => {
                 <div className="flex items-center gap-2.5">
                     {profile ? (
                         <>
-                            <Link to="/skapa" className="hidden rounded-md bg-ball px-4 py-2 font-bold text-navy md:block">
+                            <Link to="/skapa-spel" className="hidden rounded-md bg-ball px-4 py-2 font-bold text-navy md:block">
                                 + Skapa spel
                             </Link>
 

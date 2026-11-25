@@ -8,7 +8,35 @@ import HeroBackground from "./partials/HeroBackground";
 import GameCard from "../components/GameCard";
 import { getGames } from "../service/gameService";
 
-const CITY_STORAGE_KEY = "pbhub_selected_city";
+const CITY_STORAGE_KEY = "pbhub_city_override";
+
+type StoredCityOverride = {
+    city: string;
+    basedOnProfileCity: string | null;
+};
+
+const readCityOverride = (): StoredCityOverride | null => {
+    try {
+        const raw = localStorage.getItem(CITY_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as StoredCityOverride;
+        return typeof parsed?.city === "string" ? parsed : null;
+    } catch {
+        return null;
+    }
+};
+
+const writeCityOverride = (value: StoredCityOverride | null) => {
+    try {
+        if (!value) {
+            localStorage.removeItem(CITY_STORAGE_KEY);
+        } else {
+            localStorage.setItem(CITY_STORAGE_KEY, JSON.stringify(value));
+        }
+    } catch {
+        // Ignorera om localStorage är blockerat
+    }
+};
 
 // Hjälpfunktion: midnatt för ett datum, så att vi kan jämföra dagar
 const startOfDay = (d: Date) => {
@@ -19,16 +47,11 @@ const startOfDay = (d: Date) => {
 
 export const HomePage = () => {
     const { profile } = useAuth();
+    const profileCity = profile?.city ?? null;
 
-    // Alla orter, och den ort man tittar på just nu (ihållande över navigering)
+    // Alla orter, och eventuell manuell ort-override
     const [cities, setCities] = useState<{ name: string }[]>([]);
-    const [selectedCity, setSelectedCity] = useState<string | null>(() => {
-        try {
-            return localStorage.getItem(CITY_STORAGE_KEY);
-        } catch {
-            return null;
-        }
-    });
+    const [cityOverride, setCityOverride] = useState<StoredCityOverride | null>(() => readCityOverride());
 
     // Spel, laddningsstatus och felmeddelande
     const [games, setGames] = useState<Game[]>([]);
@@ -39,20 +62,34 @@ export const HomePage = () => {
     const [day, setDay] = useState("all");
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
-    const city = selectedCity ?? profile?.city ?? "Malmö";
+    // Om användaren ändrat sin profilort sedan override sparades gäller override:n inte längre
+    const hasStaleOverride = cityOverride !== null && cityOverride.basedOnProfileCity !== profileCity;
+    const activeOverrideCity = !hasStaleOverride && cityOverride ? cityOverride.city : null;
+
+    const city = activeOverrideCity ?? profileCity ?? "Malmö";
     const level = selectedLevel ?? profile?.level ?? "all";
 
     const handleCityChange = (nextCity: string) => {
-        setSelectedCity(nextCity);
-        try {
-            localStorage.setItem(CITY_STORAGE_KEY, nextCity);
-        } catch {
-            // Ignorera om localStorage är blockerat
+        if (hasStaleOverride) {
+            writeCityOverride(null);
         }
+
+        if (profileCity && nextCity === profileCity) {
+            setCityOverride(null);
+            writeCityOverride(null);
+            return;
+        }
+
+        const nextOverride: StoredCityOverride = {
+            city: nextCity,
+            basedOnProfileCity: profileCity,
+        };
+        setCityOverride(nextOverride);
+        writeCityOverride(nextOverride);
     };
 
     // Se till att aktiv/vald ort (t.ex. "Eskilstuna" eller "Kivik") alltid finns i dropdown-listan
-    const cityOptions = Array.from(new Set([...cities.map((c) => c.name), ...(profile?.city ? [profile.city] : []), ...(city ? [city] : [])]));
+    const cityOptions = Array.from(new Set([...cities.map((c) => c.name), ...(profileCity ? [profileCity] : []), ...(city ? [city] : [])]));
 
     // Hämta orterna
     useEffect(() => {

@@ -12,6 +12,7 @@ import LoginPage from "./pages/auth/LoginPage";
 import SignupPage from "./pages/auth/SignUpPage";
 import LogoutPage from "./pages/auth/LogoutPage";
 import GameDetailsPage from "./pages/GameDetailsPage";
+import CreateGamePage from "./pages/CreateGamePage";
 
 const App = () => {
     return (
@@ -29,6 +30,7 @@ const App = () => {
                     <Route path="/logga-ut" element={<LogoutPage />} />
 
                     <Route path="/games/:id" element={<GameDetailsPage />} />
+                    <Route path="/skapa-spel" element={<CreateGamePage />} />
 
                     {/* Skyddade sidor (kräver inloggning) */}
                     <Route element={<ProtectedRoutes />}>

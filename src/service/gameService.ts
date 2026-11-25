@@ -55,3 +55,55 @@ export const leaveGame = async (gameId: string, userId: string): Promise<void> =
 
     if (error) throw error;
 };
+
+export type VenueOption = { id: string; name: string; area: string; city: string };
+
+export const getVenues = async (): Promise<VenueOption[]> => {
+    const { data, error } = await supabase.from("venues").select("id, name, area, city").order("city").order("name");
+
+    if (error) console.log("Kunde inte hämta platser:", error);
+    return (data ?? []) as VenueOption[];
+};
+
+// Skapar ett spel och returnerar det nya spelets id
+export const createGame = async (game: {
+    venue_id: string;
+    organizer_id: string;
+    organizer_name: string | null;
+    starts_at: string;
+    ends_at: string;
+    level: string;
+    form: string;
+    max_players: number;
+    about: string | null;
+}) => {
+    const { data, error } = await supabase.from("games").insert(game).select("id").single();
+    return { id: data?.id as string | undefined, error };
+};
+
+// Skapar en ny plats (och lägger till orten i cities om den saknas) och returnerar dess id
+export const createVenue = async (venue: { name: string; area: string; city: string; type?: string }) => {
+    const cleanCity = venue.city.trim();
+    const cleanArea = venue.area.trim() || cleanCity;
+    const cleanName = venue.name.trim();
+
+    // Säkerställ att orten finns i cities-tabellen innan vi skapar platsen
+    const { error: cityError } = await supabase.from("cities").upsert({ name: cleanCity }, { onConflict: "name", ignoreDuplicates: true });
+
+    if (cityError) {
+        return { id: undefined, error: cityError };
+    }
+
+    const { data, error } = await supabase
+        .from("venues")
+        .insert({
+            name: cleanName,
+            area: cleanArea,
+            city: cleanCity,
+            type: venue.type ?? "Inomhus",
+        })
+        .select("id")
+        .single();
+
+    return { id: data?.id as string | undefined, error };
+};

@@ -19,3 +19,17 @@ export type UpdateProfileFormData = {
     password: string;
     confirmPassword: string;
 };
+
+export interface CreateGameFormData {
+    venueId: string;
+    customVenueName?: string; 
+    customCity?: string; 
+    date: string;
+    startTime: string;
+    endTime: string;
+    level: "nyb" | "med" | "avc" | "alla";
+    form: "Dubbel" | "Singel";
+    spots: number;
+    about: string;
+    organizerName: string;
+}

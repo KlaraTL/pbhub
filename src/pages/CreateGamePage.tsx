@@ -1,0 +1,329 @@
+import { useEffect, useState } from "react";
+import { useForm, type SubmitHandler } from "react-hook-form";
+import { Link, useNavigate } from "react-router-dom";
+import useAuth from "../hooks/useAuth";
+import type { CreateGameFormData } from "../types/form.types";
+import { createGame, createVenue, getVenues } from "../service/gameService";
+
+type Venue = { id: string; name: string; area: string; city: string };
+
+// Dagens datum som "2026-11-25", för fältet med datum
+const todayString = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const CreateGamePage = () => {
+    const { currentUser, profile, role } = useAuth();
+    const navigate = useNavigate();
+    const [venues, setVenues] = useState<Venue[]>([]);
+    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+    const {
+        handleSubmit,
+        register,
+        watch,
+        setValue,
+        formState: { errors, isSubmitting },
+    } = useForm<CreateGameFormData>({
+        defaultValues: {
+            date: todayString(),
+            startTime: "18:00",
+            endTime: "19:30",
+            level: profile?.level ?? "nyb",
+            form: "Dubbel",
+            spots: 3,
+            about: "",
+            organizerName: "",
+            customVenueName: "",
+            customCity: "",
+        },
+    });
+
+    // Hämta platserna. Platserna i din egen ort hamnar först.
+    useEffect(() => {
+        let cancelled = false;
+        const city = profile?.city;
+
+        getVenues().then((data) => {
+            if (cancelled) return;
+            const list = Array.isArray(data) ? data : [];
+            setVenues([...list.filter((v) => v.city === city), ...list.filter((v) => v.city !== city)]);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [profile?.city]);
+
+    // Singel = 1 ledig plats, Dubbel = 3 som standard
+    const form = watch("form");
+    useEffect(() => {
+        setValue("spots", form === "Singel" ? 1 : 3);
+    }, [form, setValue]);
+
+    const selectedVenueId = watch("venueId");
+    const isCustomVenue = selectedVenueId === "__custom__";
+    const date = watch("date");
+    const startTime = watch("startTime");
+
+    const onCreate: SubmitHandler<CreateGameFormData> = async (data) => {
+        if (!currentUser) {
+            setErrorMessage("Du måste vara inloggad för att skapa ett spel.");
+            return;
+        }
+        setErrorMessage(null);
+
+        let resolvedVenueId = data.venueId;
+
+        if (data.venueId === "__custom__") {
+            const customName = data.customVenueName?.trim() ?? "";
+            const customCity = data.customCity?.trim() ?? "";
+
+            const { id: createdVenueId, error: venueError } = await createVenue({
+                name: customName,
+                area: customCity,
+                city: customCity,
+            });
+
+            if (venueError || !createdVenueId) {
+                setErrorMessage(venueError?.message ?? "Kunde inte spara den egna platsen.");
+                return;
+            }
+
+            resolvedVenueId = createdVenueId;
+        }
+
+        const start = new Date(`${data.date}T${data.startTime}`);
+        const end = new Date(`${data.date}T${data.endTime}`);
+
+        const { id, error } = await createGame({
+            venue_id: resolvedVenueId,
+            organizer_id: currentUser.id,
+            organizer_name: role === "admin" && data.organizerName.trim() ? data.organizerName.trim() : null,
+            starts_at: start.toISOString(),
+            ends_at: end.toISOString(),
+            level: data.level ?? "nyb",
+            form: data.form ?? "Dubbel",
+            max_players: Number(data.spots) + 1,
+            about: data.about.trim() || null,
+        });
+
+        if (error || !id) {
+            setErrorMessage(error?.message ?? "Spelet kunde inte skapas.");
+            return;
+        }
+
+        // Gå till det nya spelets sida
+        navigate(`/games/${id}`);
+    };
+
+    // Samma stil som i dina andra formulär
+    const inputClass = (hasError: boolean) =>
+        "h-14 w-full rounded-2xl border bg-[#1E2A47] px-5 text-lg text-white placeholder:text-[#A3AEC4] " +
+        "outline-none transition focus:border-[#8AB0E3] focus:ring-4 focus:ring-[#8AB0E3]/25 [color-scheme:dark] " +
+        (hasError ? "border-red-400" : "border-[#2A3655]");
+    const labelClass = "flex flex-col gap-3 text-lg font-bold text-white";
+    const errorClass = "text-base font-medium text-red-300";
+
+    // Runda knappar för val, som nivån på skapa konto
+    const pill =
+        "inline-flex h-12 items-center rounded-full border border-[#2A3655] px-6 font-bold text-white transition " +
+        "hover:border-[#A3AEC4] peer-checked:border-[#D9F24B] peer-checked:bg-[#D9F24B] peer-checked:text-[#13224A] " +
+        "peer-focus-visible:ring-4 peer-focus-visible:ring-[#8AB0E3]/40";
+
+    const levels = [
+        { value: "nyb", label: "Nybörjare" },
+        { value: "med", label: "Medel" },
+        { value: "avc", label: "Avancerad" },
+        { value: "alla", label: "Alla nivåer" },
+    ];
+
+    return (
+        <div className="-mx-4 -mt-6 min-h-screen bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:-mx-6 lg:-mx-8">
+            <div className="mx-auto max-w-2xl">
+                <div className="mb-8 text-center">
+                    <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Skapa ett spel</h1>
+                    <p className="mt-3 text-lg text-[#A3AEC4]">Fyll i det viktigaste, så kan andra på din nivå gå med.</p>
+                </div>
+
+                <div className="rounded-[28px] border border-[#2A3655] bg-[#172241] p-8 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:p-10">
+                    {errorMessage && <p className="mb-6 rounded-2xl bg-red-500/15 p-4 font-semibold text-red-300">{errorMessage}</p>}
+
+                    <form onSubmit={handleSubmit(onCreate)} className="flex flex-col gap-7" noValidate>
+                        {/* Spelform */}
+                        <fieldset>
+                            <legend className="mb-3 text-lg font-bold">Spelform</legend>
+                            <div className="flex flex-wrap gap-3">
+                                {["Dubbel", "Singel"].map((f) => (
+                                    <label key={f} className="cursor-pointer">
+                                        <input type="radio" value={f} className="peer sr-only" {...register("form")} />
+                                        <span className={pill}>{f}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+
+                        {/* Plats, grupperad per ort + möjlighet att skriva egen */}
+                        <div className="flex flex-col gap-3">
+                            <label className={labelClass}>
+                                Plats
+                                <select className={inputClass(!!errors.venueId)} {...register("venueId", { required: "Välj en plats" })}>
+                                    <option value="">Välj plats …</option>
+                                    {[...new Set(venues.map((v) => v.city))].map((cityName) => (
+                                        <optgroup key={cityName} label={cityName}>
+                                            {venues
+                                                .filter((v) => v.city === cityName)
+                                                .map((v) => (
+                                                    <option key={v.id} value={v.id}>
+                                                        {v.name}, {v.area}
+                                                    </option>
+                                                ))}
+                                        </optgroup>
+                                    ))}
+                                    <option value="__custom__">Annan plats (skriv själv) …</option>
+                                </select>
+                                {errors.venueId && <span className={errorClass}>{errors.venueId.message}</span>}
+                            </label>
+
+                            {isCustomVenue && (
+                                <div className="mt-1 grid gap-4 rounded-2xl border border-[#2A3655] bg-[#131C36] p-4 sm:grid-cols-2">
+                                    <label className={labelClass}>
+                                        Bana / plats
+                                        <input
+                                            type="text"
+                                            placeholder="T.ex. Hammarbyhallen, bana 2"
+                                            className={inputClass(!!errors.customVenueName)}
+                                            {...register("customVenueName", {
+                                                validate: (val) => !isCustomVenue || (val && val.trim().length > 0) || "Skriv in en plats",
+                                            })}
+                                        />
+                                        {errors.customVenueName && <span className={errorClass}>{errors.customVenueName.message}</span>}
+                                    </label>
+
+                                    <label className={labelClass}>
+                                        Ort
+                                        <input
+                                            type="text"
+                                            placeholder="T.ex. Eskilstuna"
+                                            className={inputClass(!!errors.customCity)}
+                                            {...register("customCity", {
+                                                validate: (val) => !isCustomVenue || (val && val.trim().length > 0) || "Skriv in en ort",
+                                            })}
+                                        />
+                                        {errors.customCity && <span className={errorClass}>{errors.customCity.message}</span>}
+                                    </label>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Datum och tider */}
+                        <div className="grid gap-5 sm:grid-cols-3">
+                            <label className={labelClass + " sm:col-span-3"}>
+                                Datum
+                                <input
+                                    type="date"
+                                    min={todayString()}
+                                    className={inputClass(!!errors.date)}
+                                    {...register("date", { required: "Välj ett datum" })}
+                                />
+                                {errors.date && <span className={errorClass}>{errors.date.message}</span>}
+                            </label>
+
+                            <label className={labelClass}>
+                                Start
+                                <input
+                                    type="time"
+                                    className={inputClass(!!errors.startTime)}
+                                    {...register("startTime", {
+                                        required: "Välj starttid",
+                                        validate: (value) => new Date(`${date}T${value}`) > new Date() || "Starttiden har redan passerat",
+                                    })}
+                                />
+                                {errors.startTime && <span className={errorClass}>{errors.startTime.message}</span>}
+                            </label>
+
+                            <label className={labelClass}>
+                                Slut
+                                <input
+                                    type="time"
+                                    className={inputClass(!!errors.endTime)}
+                                    {...register("endTime", {
+                                        required: "Välj sluttid",
+                                        validate: (value) => value > startTime || "Sluttiden måste vara efter starttiden",
+                                    })}
+                                />
+                                {errors.endTime && <span className={errorClass}>{errors.endTime.message}</span>}
+                            </label>
+
+                            <label className={labelClass}>
+                                Lediga platser
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={11}
+                                    className={inputClass(!!errors.spots)}
+                                    {...register("spots", {
+                                        valueAsNumber: true,
+                                        min: { value: 1, message: "Minst 1" },
+                                        max: { value: 11, message: "Högst 11" },
+                                    })}
+                                />
+                                {errors.spots && <span className={errorClass}>{errors.spots.message}</span>}
+                            </label>
+                        </div>
+
+                        {/* Nivå */}
+                        <fieldset>
+                            <legend className="mb-3 text-lg font-bold">Nivå</legend>
+                            <div className="flex flex-wrap gap-3">
+                                {levels.map((l) => (
+                                    <label key={l.value} className="cursor-pointer">
+                                        <input type="radio" value={l.value} className="peer sr-only" {...register("level")} />
+                                        <span className={pill}>{l.label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+
+                        {/* Arrangör, bara för admin */}
+                        {role === "admin" && (
+                            <label className={labelClass}>
+                                Arrangör (bara för admin, valfritt)
+                                <input placeholder="T.ex. Kanalhallen" className={inputClass(false)} {...register("organizerName")} />
+                            </label>
+                        )}
+
+                        {/* Om spelet */}
+                        <label className={labelClass}>
+                            Om spelet (valfritt)
+                            <textarea
+                                rows={4}
+                                maxLength={400}
+                                placeholder="T.ex. Avslappnat dubbelspel, rack finns att låna."
+                                className={inputClass(false) + " h-auto py-4"}
+                                {...register("about")}
+                            />
+                        </label>
+
+                        {/* Knappar */}
+                        <div className="flex flex-col-reverse gap-3 border-t border-[#2A3655] pt-6 sm:flex-row sm:items-center sm:justify-between">
+                            <Link to="/" className="text-center font-bold text-[#A3AEC4] hover:text-white">
+                                Avbryt
+                            </Link>
+                            <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="h-16 rounded-full bg-ball px-10 text-xl font-extrabold text-navy transition hover:brightness-105 disabled:opacity-60"
+                            >
+                                {isSubmitting ? "Publicerar …" : "Publicera spel"}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default CreateGamePage;
