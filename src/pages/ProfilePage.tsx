@@ -48,11 +48,14 @@ const ProfilePage = () => {
         setMessage(null);
         setErrorMessage(null);
 
-        const city = (formData.city ?? "").trim();
-        if (!city) {
-            setErrorMessage("Välj en ort från listan.");
+        const rawCity = (formData.city ?? "").trim();
+        if (!rawCity) {
+            setErrorMessage("Skriv din ort.");
             return;
         }
+
+        const matchedCity = cities.find((c) => c.name.toLowerCase() === rawCity.toLowerCase())?.name;
+        const city = matchedCity ?? rawCity.charAt(0).toUpperCase() + rawCity.slice(1);
 
         // 1. Uppdatera profilen
         const { error: profileError } = await supabase
@@ -158,19 +161,19 @@ const ProfilePage = () => {
                             {/* RAD 2: Ort + Nivå */}
                             <label className={`${labelClass} min-w-0`}>
                                 <span>Ort</span>
-                                <div className="relative w-full min-w-0">
-                                    <select
-                                        className={`${inputClass(!!errors.city)} appearance-none pr-12`}
-                                        {...register("city", { required: "Välj din ort" })}
-                                    >
-                                        {cities.map((c) => (
-                                            <option key={c.name} value={c.name}>
-                                                {c.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-white/80">▾</span>
-                                </div>
+                                <input
+                                    type="text"
+                                    list="profile-city-list"
+                                    autoComplete="off"
+                                    placeholder="t.ex. Malmö"
+                                    className={inputClass(!!errors.city)}
+                                    {...register("city", { required: "Skriv din ort" })}
+                                />
+                                <datalist id="profile-city-list">
+                                    {cities.map((c) => (
+                                        <option key={c.name} value={c.name} />
+                                    ))}
+                                </datalist>
                                 {errors.city && <span className="text-xs font-medium text-red-300">{errors.city.message}</span>}
                             </label>
 

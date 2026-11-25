@@ -33,13 +33,15 @@ const SignupPage = () => {
     const onSignup: SubmitHandler<SignupFormData> = async (formData) => {
         setErrorMessage(null);
 
-        // Hitta orten med rätt stavning från databasen, t.ex. "malmö" blir "Malmö"
-        const city = cities.find((c) => c.name.toLowerCase() === formData.city.trim().toLowerCase())?.name;
-
-        if (!city) {
-            setErrorMessage("Välj en ort från listan.");
+        const rawCity = formData.city.trim();
+        if (!rawCity) {
+            setErrorMessage("Skriv din ort.");
             return;
         }
+
+        // Använd databasens stavning om den finns, annars det användaren skrev (t.ex. "kivik" -> "Kivik")
+        const matchedCity = cities.find((c) => c.name.toLowerCase() === rawCity.toLowerCase())?.name;
+        const city = matchedCity ?? rawCity.charAt(0).toUpperCase() + rawCity.slice(1);
 
         const { error } = await signup(formData.email, formData.password, formData.firstName.trim(), city, formData.level);
 
@@ -118,9 +120,6 @@ const SignupPage = () => {
                             className={inputClass(!!errors.city)}
                             {...register("city", {
                                 required: "Skriv din ort",
-                                // Godkänn bara en ort som finns i listan, oavsett stora eller små bokstäver
-                                validate: (value) =>
-                                    cities.some((c) => c.name.toLowerCase() === value.trim().toLowerCase()) || "Välj en ort från listan",
                             })}
                         />
                         {/* Förslagen som visas medan man skriver */}

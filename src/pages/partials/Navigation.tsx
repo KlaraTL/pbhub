@@ -27,8 +27,8 @@ export const Navigation = () => {
     }, [open]);
 
     return (
-        <header className="bg-navy text-white">
-            <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+        <header className="bg-navy text-white md:sticky md:top-0 md:z-40">
+            <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
                 {/* LOGGAN */}
                 <Link to="/" onClick={close} className="flex shrink-0 items-center gap-2 font-['Bungee'] text-lg sm:text-xl">
                     <span className="inline-block h-7 w-7 shrink-0 rounded-full border-2 border-white bg-ball" />

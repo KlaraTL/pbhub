@@ -6,7 +6,7 @@ import type { Game } from "../types/game.types";
 
 import HeroBackground from "./partials/HeroBackground";
 import GameCard from "../components/GameCard";
-import getGames from "../service/gameService";
+import { getGames } from "../service/gameService";
 
 // Hjälpfunktion: midnatt för ett datum, så att vi kan jämföra dagar
 const startOfDay = (d: Date) => {
@@ -33,6 +33,9 @@ export const HomePage = () => {
 
     const city = selectedCity ?? profile?.city ?? "Malmö";
     const level = selectedLevel ?? profile?.level ?? "all";
+
+    // Se till att aktiv/vald ort (t.ex. "Eskilstuna" eller "Kivik") alltid finns i dropdown-listan
+    const cityOptions = Array.from(new Set([...cities.map((c) => c.name), ...(profile?.city ? [profile.city] : []), ...(city ? [city] : [])]));
 
     // Hämta orterna
     useEffect(() => {
@@ -117,9 +120,9 @@ export const HomePage = () => {
                                 onChange={(e) => setSelectedCity(e.target.value)}
                                 className="h-12 min-w-48 cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 font-bold text-navy outline-none"
                             >
-                                {cities.map((c) => (
-                                    <option key={c.name} value={c.name}>
-                                        {c.name}
+                                {cityOptions.map((cityName) => (
+                                    <option key={cityName} value={cityName}>
+                                        {cityName}
                                     </option>
                                 ))}
                             </select>

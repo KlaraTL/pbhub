@@ -1,23 +1,43 @@
 import { supabase } from "../lib/supabaseClient";
-import type { Game } from "../types/game.types";
+import type { Game, GameDetails } from "../types/game.types";
 
-const getGames = async (city: string) => {
+// Hämtar kommande spel i en ort, sorterade på tid (startsidan)
+export const getGames = async (city: string) => {
     const { data, error } = await supabase
         .from("games")
         .select(
             `
-        id, starts_at, ends_at, level, form, max_players, venues!inner (name, area, city, type, image_url),
-        game_participants (count)`,
+      id, starts_at, ends_at, level, form, max_players,
+      venues!inner ( name, area, city, type, image_url ),
+      game_participants ( count )
+    `,
         )
         .eq("venues.city", city)
         .gte("starts_at", new Date().toISOString())
         .order("starts_at");
 
-    if (error) {
-        console.error("Kunde inte hämta spel:", error);
-        throw new Error("Kunde inte hämta spel just nu.");
-    }
+    if (error) console.log("Kunde inte hämta spel:", error);
     return (data ?? []) as unknown as Game[];
 };
 
-export default getGames;
+export const getGame = async (id: string) => {
+    const { data, error } = await supabase
+        .from("games")
+        .select(
+            `
+      id, starts_at, ends_at, level, form, max_players, about, organizer_id, organizer_name,
+      venues ( name, area, city, type, price, image_url ),
+      profiles!games_organizer_id_fkey ( first_name ),
+      game_participants ( user_id, profiles ( first_name, level ) )
+    `,
+        )
+        .eq("id", id)
+        .maybeSingle();
+
+    if (error) {
+        console.log("Kunde inte hämta spelet:", error);
+        return null;
+    }
+
+    return data as unknown as GameDetails | null;
+};

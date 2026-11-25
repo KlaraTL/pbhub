@@ -11,13 +11,14 @@ import ProtectedRoutes from "./components/auth/ProtectedRoutes";
 import LoginPage from "./pages/auth/LoginPage";
 import SignupPage from "./pages/auth/SignUpPage";
 import LogoutPage from "./pages/auth/LogoutPage";
+import GameDetailsPage from "./pages/GameDetailsPage";
 
 const App = () => {
     return (
         <>
             <Navigation />
 
-            <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            <main className="min-h-screen w-full overflow-x-hidden">
                 <Routes>
                     {/* Öppna sidor */}
                     <Route path="/" element={<HomePage />} />
@@ -26,6 +27,8 @@ const App = () => {
                     <Route path="/logga-in" element={<LoginPage />} />
                     <Route path="/skapa-konto" element={<SignupPage />} />
                     <Route path="/logga-ut" element={<LogoutPage />} />
+
+                    <Route path="/games/:id" element={<GameDetailsPage />} />
 
                     {/* Skyddade sidor (kräver inloggning) */}
                     <Route element={<ProtectedRoutes />}>
