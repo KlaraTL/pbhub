@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import { supabase } from "../lib/supabaseClient";
 import type { Game } from "../types/game.types";
@@ -9,6 +9,7 @@ import GameCard from "../components/GameCard";
 import { getGames } from "../service/gameService";
 
 const CITY_STORAGE_KEY = "pbhub_city_override";
+const POPULAR_CITIES = ["Malmö", "Stockholm", "Göteborg"];
 
 type StoredCityOverride = {
     city: string;
@@ -47,6 +48,7 @@ const startOfDay = (d: Date) => {
 
 export const HomePage = () => {
     const { profile } = useAuth();
+    const navigate = useNavigate();
     const profileCity = profile?.city ?? null;
 
     // Alla orter, och eventuell manuell ort-override
@@ -58,7 +60,8 @@ export const HomePage = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    // Valt filter för dag och nivå
+    // Sökfält, dag och nivå
+    const [searchQuery, setSearchQuery] = useState("");
     const [day, setDay] = useState("all");
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
@@ -88,8 +91,11 @@ export const HomePage = () => {
         writeCityOverride(nextOverride);
     };
 
-    // Se till att aktiv/vald ort (t.ex. "Eskilstuna" eller "Kivik") alltid finns i dropdown-listan
-    const cityOptions = Array.from(new Set([...cities.map((c) => c.name), ...(profileCity ? [profileCity] : []), ...(city ? [city] : [])]));
+    // Populära orter först, därefter resten i bokstavsordning, plus aktiv ort om den saknas
+    const rawCityNames = Array.from(new Set([...cities.map((c) => c.name), ...(profileCity ? [profileCity] : []), ...(city ? [city] : [])]));
+    const popularPresent = POPULAR_CITIES.filter((c) => rawCityNames.includes(c));
+    const otherCities = rawCityNames.filter((c) => !POPULAR_CITIES.includes(c)).sort((a, b) => a.localeCompare(b, "sv"));
+    const cityOptions = [...popularPresent, ...otherCities];
 
     // Hämta orterna
     useEffect(() => {
@@ -131,9 +137,10 @@ export const HomePage = () => {
         };
     }, [city]);
 
-    // Filtrera spelen baserat på vald dag och nivå
+    // Filtrera spelen baserat på sökord, dag och nivå
     const today = startOfDay(new Date());
     const tomorrow = today + 86400000;
+    const normalizedQuery = searchQuery.trim().toLowerCase();
 
     const filteredGames = games.filter((game) => {
         const gameDay = startOfDay(new Date(game.starts_at));
@@ -147,10 +154,24 @@ export const HomePage = () => {
         // Nivå. Spel för "alla nivåer" passar alla.
         if (level !== "all" && game.level !== level && game.level !== "alla") return false;
 
+        // Sökord på spelform, nivå eller bana/område
+        if (normalizedQuery) {
+            const haystack = `${game.form} ${game.level} ${game.venues.name} ${game.venues.area}`.toLowerCase();
+            if (!haystack.includes(normalizedQuery)) return false;
+        }
+
         return true;
     });
 
-    const hasActiveFilter = day !== "all" || level !== "all";
+    const hasActiveFilter = day !== "all" || level !== "all" || normalizedQuery.length > 0;
+
+    const handleSearchSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        const params = new URLSearchParams();
+        if (city) params.set("city", city);
+        if (searchQuery.trim()) params.set("q", searchQuery.trim());
+        navigate(`/explore?${params.toString()}`);
+    };
 
     return (
         <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] pb-16">
@@ -158,42 +179,77 @@ export const HomePage = () => {
             <section className="relative overflow-hidden text-white">
                 <HeroBackground />
 
-                <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-24 text-center sm:py-32">
+                <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-20 text-center sm:py-28">
                     {/* Hälsning om man är inloggad */}
                     {profile && <p className="mb-3 font-semibold text-white/80">Hej {profile.first_name}!</p>}
 
                     <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl">Hitta pickleball nära dig</h1>
                     <p className="mt-4 text-lg text-white/85 sm:text-xl">Spel, banor, spelare och coacher i din stad, samlat på ett ställe.</p>
 
-                    {/* Ortväljaren */}
-                    <label className="mt-8 flex items-center gap-3 font-bold">
-                        Ort
-                        <div className="relative">
-                            <select
-                                value={city}
-                                onChange={(e) => handleCityChange(e.target.value)}
-                                className="h-12 min-w-48 cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 font-bold text-navy outline-none"
+                    {/* Ort + Sökfält */}
+                    <form
+                        onSubmit={handleSearchSubmit}
+                        className="mt-8 flex w-full max-w-2xl flex-col items-stretch gap-3 sm:flex-row sm:items-center"
+                    >
+                        <label className="flex items-center justify-between gap-3 font-bold sm:justify-start">
+                            <span>Ort</span>
+                            <div className="relative flex-1 sm:flex-initial">
+                                <select
+                                    value={city}
+                                    onChange={(e) => handleCityChange(e.target.value)}
+                                    className="h-12 w-full min-w-40 cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 font-bold text-navy outline-none sm:w-auto"
+                                >
+                                    {cityOptions.map((cityName) => (
+                                        <option key={cityName} value={cityName}>
+                                            {cityName}
+                                        </option>
+                                    ))}
+                                </select>
+                                <svg
+                                    className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
+                                    viewBox="0 0 20 20"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M6 8l4 4 4-4" />
+                                </svg>
+                            </div>
+                        </label>
+
+                        <div className="flex h-12 flex-1 items-center rounded-xl bg-white p-1 pl-4 text-navy shadow-sm">
+                            <input
+                                type="search"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Sök spel eller bana ..."
+                                aria-label="Sök spel eller bana"
+                                className="h-full w-full bg-transparent text-base font-medium text-navy placeholder:text-navy/55 outline-none"
+                            />
+                            <button
+                                type="submit"
+                                aria-label="Sök"
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2B5EA7] text-white transition hover:brightness-110"
                             >
-                                {cityOptions.map((cityName) => (
-                                    <option key={cityName} value={cityName}>
-                                        {cityName}
-                                    </option>
-                                ))}
-                            </select>
-                            <svg
-                                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
-                                viewBox="0 0 20 20"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                            >
-                                <path d="M6 8l4 4 4-4" />
-                            </svg>
+                                <svg
+                                    className="h-5 w-5"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.4"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path d="M21 21l-4.35-4.35" />
+                                </svg>
+                            </button>
                         </div>
-                    </label>
+                    </form>
 
                     <Link to="/create" className="mt-6 font-bold text-white underline decoration-ball decoration-2 underline-offset-4">
                         eller skapa ett eget spel →
@@ -202,12 +258,17 @@ export const HomePage = () => {
             </section>
 
             {/* KOMMANDE SPEL */}
-            <section className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+            <section id="kommande-spel" className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                     <h2 className="text-3xl font-extrabold text-white">Kommande spel i {city}</h2>
 
                     {games.length > 0 && (
-                        <Link to="/explore" className="font-bold text-[#8AB0E3] hover:underline">
+                        <Link
+                            to={
+                                normalizedQuery ? `/explore?city=${encodeURIComponent(city)}&q=${encodeURIComponent(searchQuery.trim())}` : "/explore"
+                            }
+                            className="font-bold text-[#8AB0E3] hover:underline"
+                        >
                             Visa alla spel →
                         </Link>
                     )}
@@ -294,7 +355,7 @@ export const HomePage = () => {
                         <p className="text-lg font-extrabold text-white">{hasActiveFilter ? "Inga spel matchar just nu" : "Inga spel här än"}</p>
                         <p className="mt-1 text-sm text-white/70">
                             {hasActiveFilter
-                                ? "Prova ett annat filter eller en annan ort, eller skapa ett eget spel."
+                                ? "Prova en annan sökning, ett annat filter eller en annan ort – eller skapa ett eget spel."
                                 : `Bli först med att skapa ett spel i ${city}.`}
                         </p>
 
@@ -310,12 +371,23 @@ export const HomePage = () => {
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        setSearchQuery("");
                                         setDay("all");
                                         setSelectedLevel("all");
                                     }}
                                     className="rounded-xl border border-[#2A3655] bg-[#172241] px-5 py-3 text-sm font-bold text-white transition hover:border-[#8AB0E3]"
                                 >
                                     Återställ filter
+                                </button>
+                            )}
+
+                            {normalizedQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate(`/explore?q=${encodeURIComponent(searchQuery.trim())}`)}
+                                    className="rounded-xl border border-[#2A3655] bg-[#172241] px-5 py-3 text-sm font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3]"
+                                >
+                                    Sök i alla orter →
                                 </button>
                             )}
                         </div>
