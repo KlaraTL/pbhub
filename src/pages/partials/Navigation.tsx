@@ -142,7 +142,7 @@ export const Navigation = () => {
                         {profile ? (
                             <>
                                 <NavLink
-                                    to="/skapa"
+                                    to="/skapa-spel"
                                     className="rounded-xl bg-ball px-4 py-3.5 text-center text-lg font-extrabold text-navy"
                                     onClick={close}
                                 >

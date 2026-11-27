@@ -1,5 +1,5 @@
 import { supabase } from "../lib/supabaseClient";
-import type { Game, GameDetails } from "../types/game.types";
+import type { Game, GameDetails, MyGame } from "../types/game.types";
 
 export type VenueOption = { id: string; name: string; area: string; city: string };
 
@@ -134,3 +134,25 @@ export const deleteGame = async (gameId: string) => {
 
     return { error };
 };
+
+
+
+// Hämtar alla spel som en användare är med i, både kommande och tidigare
+export const getMyGames = async (userId: string) => {
+  const { data, error } = await supabase
+    .from("games")
+    .select(`
+      id, starts_at, ends_at, level, form, max_players, organizer_id,
+      venues ( name, area, city, type, image_url ),
+      me:game_participants!inner ( user_id ),
+      game_participants ( count )
+    `)
+    .eq("me.user_id", userId)
+    .order("starts_at");
+
+
+  if (error) console.log("Kunde inte hämta mina spel:", error);
+  return (data ?? []) as unknown as MyGame[];
+};
+
+

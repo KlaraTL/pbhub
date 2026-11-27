@@ -111,7 +111,7 @@ export const HomePage = () => {
                             e.preventDefault();
                             const params = new URLSearchParams({ city });
                             if (searchQuery.trim()) params.set("q", searchQuery.trim());
-                            navigate(`/explore?${params.toString()}`);
+                            navigate(`/utforska?${params.toString()}`);
                         }}
                         className="mt-8 flex w-full max-w-2xl flex-col items-stretch gap-3 sm:flex-row sm:items-center"
                     >
@@ -175,7 +175,7 @@ export const HomePage = () => {
                         </div>
                     </form>
 
-                    <Link to="/create" className="mt-6 font-bold text-white underline decoration-ball decoration-2 underline-offset-4">
+                    <Link to="/skapa-spel" className="mt-6 font-bold text-white underline decoration-ball decoration-2 underline-offset-4">
                         eller skapa ett eget spel →
                     </Link>
                 </div>
@@ -270,7 +270,7 @@ export const HomePage = () => {
                         <p className="text-lg font-extrabold text-white">Inga spel matchar just nu</p>
                         <p className="mt-1 text-sm text-white/70">Prova ett annat filter eller en annan ort, eller skapa ett eget spel.</p>
                         <Link
-                            to="/create"
+                            to="/skapa-spel"
                             className="mt-5 inline-block rounded-xl bg-[#8AB0E3] px-6 py-3 text-sm font-extrabold text-navy transition hover:brightness-105"
                         >
                             Skapa spel

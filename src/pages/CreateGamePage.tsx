@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import type { CreateGameFormData } from "../types/form.types";
 import { createGame, createVenue, getVenues } from "../service/gameService";
+import { pillClass } from "../style/formClasses";
 
 type Venue = { id: string; name: string; area: string; city: string };
 
@@ -18,6 +19,14 @@ const CreateGamePage = () => {
     const navigate = useNavigate();
     const [venues, setVenues] = useState<Venue[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+    const handleClose = () => {
+        if (window.history.length > 1) {
+            navigate(-1);
+        } else {
+            navigate("/");
+        }
+    };
 
     const {
         handleSubmit,
@@ -126,12 +135,6 @@ const CreateGamePage = () => {
     const labelClass = "flex flex-col gap-3 text-lg font-bold text-white";
     const errorClass = "text-base font-medium text-red-300";
 
-    // Runda knappar för val, som nivån på skapa konto
-    const pill =
-        "inline-flex h-12 items-center rounded-full border border-[#2A3655] px-6 font-bold text-white transition " +
-        "hover:border-[#A3AEC4] peer-checked:border-[#D9F24B] peer-checked:bg-[#D9F24B] peer-checked:text-[#13224A] " +
-        "peer-focus-visible:ring-4 peer-focus-visible:ring-[#8AB0E3]/40";
-
     const levels = [
         { value: "nyb", label: "Nybörjare" },
         { value: "med", label: "Medel" },
@@ -147,7 +150,16 @@ const CreateGamePage = () => {
                     <p className="mt-3 text-lg text-[#A3AEC4]">Fyll i det viktigaste, så kan andra på din nivå gå med.</p>
                 </div>
 
-                <div className="rounded-[28px] border border-[#2A3655] bg-[#172241] p-8 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:p-10">
+                <div className="relative rounded-[28px] border border-[#2A3655] bg-[#172241] p-8 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:p-10">
+                    <button
+                        type="button"
+                        onClick={handleClose}
+                        aria-label="Stäng formulär"
+                        className="absolute right-6 top-6 inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-[#2A3655] bg-[#1E2A47] text-base font-bold text-white/80 transition hover:border-[#A3AEC4] hover:text-white"
+                    >
+                        ✕
+                    </button>
+
                     {errorMessage && <p className="mb-6 rounded-2xl bg-red-500/15 p-4 font-semibold text-red-300">{errorMessage}</p>}
 
                     <form onSubmit={handleSubmit(onCreate)} className="flex flex-col gap-7" noValidate>
@@ -158,7 +170,7 @@ const CreateGamePage = () => {
                                 {["Dubbel", "Singel"].map((f) => (
                                     <label key={f} className="cursor-pointer">
                                         <input type="radio" value={f} className="peer sr-only" {...register("form")} />
-                                        <span className={pill}>{f}</span>
+                                        <span className={pillClass}>{f}</span>
                                     </label>
                                 ))}
                             </div>
@@ -166,9 +178,13 @@ const CreateGamePage = () => {
 
                         {/* Plats, grupperad per ort + möjlighet att skriva egen */}
                         <div className="flex flex-col gap-3">
-                            <label className={labelClass}>
-                                Plats
-                                <select className={inputClass(!!errors.venueId)} {...register("venueId", { required: "Välj en plats" })}>
+                            <span className="text-lg font-bold text-white">Plats</span>
+                            <div className="relative w-full">
+                                <select
+                                    aria-label="Plats"
+                                    className={inputClass(!!errors.venueId) + " cursor-pointer appearance-none pr-12"}
+                                    {...register("venueId", { required: "Välj en plats" })}
+                                >
                                     <option value="">Välj plats …</option>
                                     {[...new Set(venues.map((v) => v.city))].map((cityName) => (
                                         <optgroup key={cityName} label={cityName}>
@@ -183,8 +199,20 @@ const CreateGamePage = () => {
                                     ))}
                                     <option value="__custom__">Annan plats (skriv själv) …</option>
                                 </select>
-                                {errors.venueId && <span className={errorClass}>{errors.venueId.message}</span>}
-                            </label>
+                                <svg
+                                    className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/75"
+                                    viewBox="0 0 20 20"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M6 8l4 4 4-4" />
+                                </svg>
+                            </div>
+                            {errors.venueId && <span className={errorClass}>{errors.venueId.message}</span>}
 
                             {isCustomVenue && (
                                 <div className="mt-1 grid gap-4 rounded-2xl border border-[#2A3655] bg-[#131C36] p-4 sm:grid-cols-2">
@@ -280,7 +308,7 @@ const CreateGamePage = () => {
                                 {levels.map((l) => (
                                     <label key={l.value} className="cursor-pointer">
                                         <input type="radio" value={l.value} className="peer sr-only" {...register("level")} />
-                                        <span className={pill}>{l.label}</span>
+                                        <span className={pillClass}>{l.label}</span>
                                     </label>
                                 ))}
                             </div>
@@ -314,7 +342,7 @@ const CreateGamePage = () => {
                             <button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="h-16 rounded-full bg-ball px-10 text-xl font-extrabold text-navy transition hover:brightness-105 disabled:opacity-60"
+                                className="h-14 rounded-2xl bg-ball px-10 text-xl font-extrabold text-navy transition hover:brightness-105 disabled:opacity-60"
                             >
                                 {isSubmitting ? "Publicerar …" : "Publicera spel"}
                             </button>

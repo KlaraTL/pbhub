@@ -44,3 +44,7 @@ export interface GameDetails {
         profiles: { first_name: string; level: Level } | null;
     }[];
 }
+
+export interface MyGame extends Game {
+    organizer_id: string;
+}
