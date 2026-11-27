@@ -151,26 +151,36 @@ const GamePage = () => {
 
                     <p className="mt-4 text-lg font-bold sm:text-xl">Arrangör: {organizer}</p>
 
-                    <div className="mt-9 flex flex-wrap items-center gap-4">
-                        <button
-                            type="button"
-                            disabled={joinDisabled}
-                            onClick={handleToggleJoin}
-                            className={`h-16 rounded-2xl px-10 text-xl font-extrabold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                                isJoined
-                                    ? "border-2 border-red-400/60 bg-red-500/20 text-red-200 hover:bg-red-500/30"
-                                    : "bg-ball text-navy hover:brightness-105"
-                            }`}
-                        >
-                            {isUpdating ? "Uppdaterar …" : isJoined ? "Lämna spelet" : isFull ? "Spelet är fullt" : "Gå med i spelet"}
-                        </button>
+                    <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                        {!(isJoined && isOrganizer) && (
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                                {!(isJoined && isOrganizer) && (
+                                    <button
+                                        type="button"
+                                        disabled={joinDisabled}
+                                        onClick={handleToggleJoin}
+                                        className={`h-16 w-full rounded-2xl px-10 text-l font-extrabold transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto ${
+                                            isJoined ? "border-2 border-white/70 text-white" : "bg-ball text-navy"
+                                        }`}
+                                    >
+                                        {isUpdating
+                                            ? "Uppdaterar …"
+                                            : isJoined
+                                              ? "Du är med · Lämna spelet"
+                                              : isFull
+                                                ? "Spelet är fullt"
+                                                : "Gå med i spelet"}
+                                    </button>
+                                )}
+                            </div>
+                        )}
 
                         {canEdit && (
                             <>
                                 <button
                                     type="button"
                                     onClick={() => setIsEditing((v) => !v)}
-                                    className="h-16 rounded-2xl border border-[#2A3655] bg-[#172241] px-8 text-lg font-bold text-white transition hover:border-[#8AB0E3]"
+                                    className="h-14 w-full rounded-2xl border-2 border-white/70 px-8 text-lg font-bold text-white transition hover:bg-white/10 sm:w-auto"
                                 >
                                     {isEditing ? "Stäng redigering" : "Redigera spel"}
                                 </button>
@@ -178,14 +188,12 @@ const GamePage = () => {
                                     type="button"
                                     disabled={isDeleting}
                                     onClick={handleDeleteGame}
-                                    className="h-16 rounded-2xl border border-red-400/50 bg-red-500/15 px-7 text-lg font-bold text-red-200 transition hover:bg-red-500/25 disabled:opacity-60"
+                                    className="h-14 w-full rounded-2xl px-6 text-lg font-bold text-red-200 underline-offset-4 transition hover:text-red-100 hover:underline disabled:opacity-60 sm:w-auto"
                                 >
                                     {isDeleting ? "Tar bort …" : "Ta bort spel"}
                                 </button>
                             </>
                         )}
-
-                        {isJoined && <span className="text-base font-bold text-ball">Du är anmäld till spelet</span>}
                     </div>
 
                     {actionError && <p className="mt-4 max-w-xl rounded-xl bg-red-500/20 px-4 py-3 text-sm font-bold text-red-200">{actionError}</p>}
