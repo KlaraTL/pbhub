@@ -1,42 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
-import type { GameDetails, Level } from "../types/game.types";
-import { getGame, joinGame, leaveGame } from "../service/gameService";
+import type { GameDetails } from "../types/game.types";
+import { deleteGame, getGame, joinGame, leaveGame } from "../service/gameService";
 import LevelBadge from "../components/auth/LevelBadge";
 import HeroBackgroundSmall from "./partials/HeroBackgroundSmall";
+import EditGameForm from "./EditGameForm";
+import { formatDate, formatTime, initials, LEVEL_LABELS } from "../utils/gameFormat";
 
-const LEVEL_LABELS: Record<Level, string> = {
-    nyb: "Nybörjare",
-    med: "Medel",
-    avc: "Avancerad",
-    alla: "Alla nivåer",
-};
-
-// "Tisdag 24 november"
-const formatDate = (iso: string) => {
-    const text = new Date(iso).toLocaleDateString("sv-SE", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-    });
-    return text.charAt(0).toUpperCase() + text.slice(1);
-};
-
-// "18.00"
-const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
-
-// "OH" av "Omar Haddad"
-const initials = (name: string) =>
-    name
-        .split(" ")
-        .map((w) => w[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase();
-
-// Gula ikoner till datum, tid och plats
-const IconCalendar = () => (
+const MetaIcon = ({ d }: { d: string }) => (
     <svg
         width="24"
         height="24"
@@ -48,77 +20,43 @@ const IconCalendar = () => (
         strokeLinejoin="round"
         aria-hidden="true"
     >
-        <rect x="3" y="5" width="18" height="16" rx="2" />
-        <path d="M3 10h18M8 3v4M16 3v4" />
-    </svg>
-);
-
-const IconClock = () => (
-    <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#D9F24B"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-    >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-    </svg>
-);
-
-const IconPin = () => (
-    <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#D9F24B"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-    >
-        <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
-        <circle cx="12" cy="9.5" r="2.5" />
+        <path d={d} />
     </svg>
 );
 
 const GamePage = () => {
     const { id } = useParams();
-    const { currentUser } = useAuth();
+    const { currentUser, role } = useAuth();
     const navigate = useNavigate();
 
-    // Vi sparar vilket id spelet hämtades för, så att vi vet när det laddas
     const [result, setResult] = useState<{ id: string; game: GameDetails | null } | null>(null);
     const [isUpdating, setIsUpdating] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
+    const [isEditing, setIsEditing] = useState(false);
 
     const isLoading = result?.id !== id;
     const game = result?.game ?? null;
 
     const refreshGame = async (gameId: string) => {
-        const data = await getGame(gameId);
-        setResult({ id: gameId, game: data });
+        setResult({ id: gameId, game: await getGame(gameId) });
     };
 
     useEffect(() => {
         if (!id) return;
         let cancelled = false;
         getGame(id).then((data) => {
-            if (!cancelled) setResult({ id, game: data });
+            if (!cancelled) {
+                setResult({ id, game: data });
+                setIsEditing(false);
+            }
         });
         return () => {
             cancelled = true;
         };
     }, [id]);
 
-    if (isLoading) {
-        return <p className="py-20 text-center font-semibold text-white">Hämtar spelet …</p>;
-    }
+    if (isLoading) return <p className="py-20 text-center font-semibold text-white">Hämtar spelet …</p>;
 
     if (!game) {
         return (
@@ -139,53 +77,55 @@ const GamePage = () => {
 
     const isJoined = !!currentUser && players.some((p) => p.user_id === currentUser.id);
     const isOrganizer = !!currentUser && game.organizer_id === currentUser.id;
+    const canEdit = isOrganizer || role === "admin";
     const isFull = taken >= game.max_players;
+
+    const handleDeleteGame = async () => {
+        if (!canEdit || !id) return;
+        if (!window.confirm("Är du säker på att du vill ta bort det här spelet?")) return;
+
+        setActionError(null);
+        setIsDeleting(true);
+        try {
+            const { error } = await deleteGame(id);
+            if (error) {
+                setActionError(error.message ?? "Kunde inte ta bort spelet.");
+                return;
+            }
+            navigate("/");
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
     const handleToggleJoin = async () => {
         setActionError(null);
-
-        if (!currentUser) {
-            navigate("/login");
-            return;
-        }
-
+        if (!currentUser) return navigate("/login");
         if (!id) return;
 
         setIsUpdating(true);
         try {
-            if (isJoined) {
-                await leaveGame(id, currentUser.id);
-            } else {
-                await joinGame(id, currentUser.id);
-            }
+            if (isJoined) await leaveGame(id, currentUser.id);
+            else await joinGame(id, currentUser.id);
             await refreshGame(id);
         } catch (err: unknown) {
-            console.error("Fel vid uppdatering av speldeltagande:", err);
-            const message =
-                err && typeof err === "object" && "message" in err
-                    ? String((err as { message: unknown }).message)
-                    : "Kunde inte uppdatera din plats i spelet.";
-            setActionError(message);
+            setActionError(err && typeof err === "object" && "message" in err ? String(err.message) : "Kunde inte uppdatera din plats i spelet.");
         } finally {
             setIsUpdating(false);
         }
     };
 
-    const buttonDisabled = isUpdating || (!isJoined && isFull) || (isJoined && isOrganizer);
+    const joinDisabled = isUpdating || (!isJoined && isFull) || (isJoined && isOrganizer);
 
     return (
-        // Mörk bakgrund på hela sidan
         <div className="min-h-screen w-full bg-[#0F1830] pb-16 text-white">
-            {/* HEADER med banan till höger */}
             <section className="relative overflow-hidden">
                 <HeroBackgroundSmall />
-
                 <div className="relative z-10 mx-auto max-w-6xl min-w-0 px-6 py-10 sm:px-8 sm:py-14">
                     <Link to="/" className="mb-8 inline-flex items-center gap-2 font-bold text-white/85 hover:text-white">
                         ← Alla spel
                     </Link>
 
-                    {/* Etiketter */}
                     <div className="mb-5 flex flex-wrap gap-2">
                         <LevelBadge level={game.level} />
                         <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-bold">{game.form}</span>
@@ -194,29 +134,29 @@ const GamePage = () => {
 
                     <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl">Öppet spel, {game.form.toLowerCase()}</h1>
 
-                    {/* Datum, tid, plats och arrangör */}
                     <div className="mt-7 flex flex-wrap gap-x-8 gap-y-4 text-lg font-bold sm:text-xl lg:gap-x-12">
                         <span className="flex items-center gap-3">
-                            <IconCalendar />
+                            <MetaIcon d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4" />
                             {formatDate(game.starts_at)}
                         </span>
                         <span className="flex items-center gap-3">
-                            <IconClock />
+                            <MetaIcon d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2" />
                             {formatTime(game.starts_at)}–{formatTime(game.ends_at)}
                         </span>
                         <span className="flex items-center gap-3">
-                            <IconPin />
+                            <MetaIcon d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
                             {game.venues.name}, {game.venues.area}
                         </span>
                     </div>
+
                     <p className="mt-4 text-lg font-bold sm:text-xl">Arrangör: {organizer}</p>
 
                     <div className="mt-9 flex flex-wrap items-center gap-4">
                         <button
                             type="button"
-                            disabled={buttonDisabled}
+                            disabled={joinDisabled}
                             onClick={handleToggleJoin}
-                            className={`h-16 rounded-full px-10 text-xl font-extrabold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                            className={`h-16 rounded-2xl px-10 text-xl font-extrabold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                                 isJoined
                                     ? "border-2 border-red-400/60 bg-red-500/20 text-red-200 hover:bg-red-500/30"
                                     : "bg-ball text-navy hover:brightness-105"
@@ -225,6 +165,26 @@ const GamePage = () => {
                             {isUpdating ? "Uppdaterar …" : isJoined ? "Lämna spelet" : isFull ? "Spelet är fullt" : "Gå med i spelet"}
                         </button>
 
+                        {canEdit && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsEditing((v) => !v)}
+                                    className="h-16 rounded-2xl border border-[#2A3655] bg-[#172241] px-8 text-lg font-bold text-white transition hover:border-[#8AB0E3]"
+                                >
+                                    {isEditing ? "Stäng redigering" : "Redigera spel"}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isDeleting}
+                                    onClick={handleDeleteGame}
+                                    className="h-16 rounded-2xl border border-red-400/50 bg-red-500/15 px-7 text-lg font-bold text-red-200 transition hover:bg-red-500/25 disabled:opacity-60"
+                                >
+                                    {isDeleting ? "Tar bort …" : "Ta bort spel"}
+                                </button>
+                            </>
+                        )}
+
                         {isJoined && <span className="text-base font-bold text-ball">Du är anmäld till spelet</span>}
                     </div>
 
@@ -232,33 +192,39 @@ const GamePage = () => {
                 </div>
             </section>
 
-            {/* INNEHÅLL */}
+            {canEdit && isEditing && (
+                <EditGameForm
+                    game={game}
+                    isAdmin={role === "admin"}
+                    onCancel={() => setIsEditing(false)}
+                    onSaved={async () => {
+                        await refreshGame(game.id);
+                        setIsEditing(false);
+                    }}
+                />
+            )}
+
             <div className="mx-auto grid max-w-6xl min-w-0 gap-10 px-6 pt-12 sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-                {/* OM SPELET */}
                 <section className="min-w-0">
                     <h2 className="mb-4 text-3xl font-extrabold">Om spelet</h2>
                     <p className="max-w-prose text-xl leading-relaxed text-white/90">
                         {game.about || "Arrangören har inte skrivit något om spelet."}
                     </p>
 
-                    {/* Faktarutor */}
                     <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                        <div className="rounded-2xl bg-[#1E2A47] p-5">
-                            <p className="text-[#A3AEC4]">Spelform</p>
-                            <p className="mt-1 text-lg font-bold">{game.form}</p>
-                        </div>
-                        <div className="rounded-2xl bg-[#1E2A47] p-5">
-                            <p className="text-[#A3AEC4]">Bankostnad</p>
-                            <p className="mt-1 text-lg font-bold">{game.venues.price || "Okänd"}</p>
-                        </div>
-                        <div className="rounded-2xl bg-[#1E2A47] p-5">
-                            <p className="text-[#A3AEC4]">Längd</p>
-                            <p className="mt-1 text-lg font-bold">{minutes} minuter</p>
-                        </div>
+                        {[
+                            ["Spelform", game.form],
+                            ["Bankostnad", game.venues.price || "Okänd"],
+                            ["Längd", `${minutes} minuter`],
+                        ].map(([label, val]) => (
+                            <div key={label} className="rounded-2xl bg-[#1E2A47] p-5">
+                                <p className="text-[#A3AEC4]">{label}</p>
+                                <p className="mt-1 text-lg font-bold">{val}</p>
+                            </div>
+                        ))}
                     </div>
                 </section>
 
-                {/* SPELARE */}
                 <aside className="h-fit min-w-0 rounded-3xl border border-[#2A3655] bg-[#172241] p-7">
                     <div className="flex items-baseline justify-between">
                         <h2 className="text-2xl font-extrabold">Spelare</h2>
@@ -267,7 +233,6 @@ const GamePage = () => {
                         </span>
                     </div>
 
-                    {/* Ljusblå stapel som visar hur fullt spelet är */}
                     <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#2A3655]">
                         <div className="h-full rounded-full bg-[#8AB0E3]" style={{ width: `${Math.min(100, (taken / game.max_players) * 100)}%` }} />
                     </div>
@@ -276,14 +241,14 @@ const GamePage = () => {
                         <ul className="mt-6 flex flex-col gap-4">
                             {players.map((p) => {
                                 const name = p.profiles?.first_name ?? "Spelare";
-                                const participantIsOrganizer = p.user_id === game.organizer_id;
+                                const isOrg = p.user_id === game.organizer_id;
                                 const isMe = p.user_id === currentUser.id;
                                 return (
                                     <li key={p.user_id} className="flex items-center gap-4">
                                         <span
                                             className={
                                                 "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-extrabold " +
-                                                (participantIsOrganizer ? "bg-navy text-ball" : "bg-[#2A3655] text-[#8AB0E3]")
+                                                (isOrg ? "bg-navy text-ball" : "bg-[#2A3655] text-[#8AB0E3]")
                                             }
                                         >
                                             {initials(name)}
@@ -291,14 +256,13 @@ const GamePage = () => {
                                         <span>
                                             <span className="block text-lg font-bold">{isMe ? "Du" : name}</span>
                                             <span className="text-[#A3AEC4]">
-                                                {participantIsOrganizer ? "Arrangör" : p.profiles ? LEVEL_LABELS[p.profiles.level] : ""}
+                                                {isOrg ? "Arrangör" : p.profiles ? LEVEL_LABELS[p.profiles.level] : ""}
                                             </span>
                                         </span>
                                     </li>
                                 );
                             })}
 
-                            {/* Lediga platser */}
                             {Array.from({ length: free }).map((_, i) => (
                                 <li key={i} className="flex items-center gap-4">
                                     <span className="h-14 w-14 shrink-0 rounded-full border-2 border-dashed border-[#2A3655]" aria-hidden="true" />

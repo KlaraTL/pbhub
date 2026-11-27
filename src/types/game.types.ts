@@ -19,6 +19,7 @@ export interface Game {
 
 export interface GameDetails {
     id: string;
+    venue_id: string;
     starts_at: string;
     ends_at: string;
     level: Level;

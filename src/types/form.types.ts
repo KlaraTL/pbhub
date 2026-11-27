@@ -1,3 +1,5 @@
+import type { Level } from "./game.types";
+
 export type LoginFormData = {
     email: string;
     password: string;
@@ -33,3 +35,17 @@ export interface CreateGameFormData {
     about: string;
     organizerName: string;
 }
+
+ export type EditForm = {
+    form: "Dubbel" | "Singel";
+    venueId: string;
+    customVenueName: string;
+    customCity: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    spots: number;
+    level: Level;
+    organizerName: string;
+    about: string;
+};
