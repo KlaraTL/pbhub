@@ -1,3 +1,4 @@
+import type { Profile } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import type { Game, GameDetails, MyGame } from "../types/game.types";
 
@@ -156,3 +157,17 @@ export const getMyGames = async (userId: string) => {
 };
 
 
+
+
+// Hämtar spelarna i en ort. Bara inloggade får läsa profiler, enligt regeln i databasen.
+export const getPlayersInCity = async (city: string) => {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, first_name, level, city, role")
+    .eq("city", city)
+    .order("first_name");
+
+
+  if (error) console.log("Kunde inte hämta spelare:", error);
+  return (data ?? []) as Profile[];
+};

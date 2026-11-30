@@ -4,6 +4,7 @@ import type { AuthError, AuthResponse, User } from "@supabase/supabase-js";
 export interface Profile {
     id: string;
     first_name: string;
+    last_name?: string | null;
     level: "nyb" | "med" | "avc";
     city: string;
     role: "player" | "admin";
