@@ -128,46 +128,41 @@ export const updateGame = async (gameId: string, updates: UpdateGameInput) => {
     return { id: data?.id as string | undefined, error };
 };
 export const deleteGame = async (gameId: string) => {
-    const { error } = await supabase
-        .from("games")
-        .delete()
-        .eq("id", gameId);
+    const { error } = await supabase.from("games").delete().eq("id", gameId);
 
     return { error };
 };
 
-
-
 // Hämtar alla spel som en användare är med i, både kommande och tidigare
 export const getMyGames = async (userId: string) => {
-  const { data, error } = await supabase
-    .from("games")
-    .select(`
+    const { data, error } = await supabase
+        .from("games")
+        .select(
+            `
       id, starts_at, ends_at, level, form, max_players, organizer_id,
       venues ( name, area, city, type, image_url ),
       me:game_participants!inner ( user_id ),
       game_participants ( count )
-    `)
-    .eq("me.user_id", userId)
-    .order("starts_at");
+    `,
+        )
+        .eq("me.user_id", userId)
+        .order("starts_at");
 
-
-  if (error) console.log("Kunde inte hämta mina spel:", error);
-  return (data ?? []) as unknown as MyGame[];
+    if (error) console.log("Kunde inte hämta mina spel:", error);
+    return (data ?? []) as unknown as MyGame[];
 };
-
-
-
 
 // Hämtar spelarna i en ort. Bara inloggade får läsa profiler, enligt regeln i databasen.
 export const getPlayersInCity = async (city: string) => {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, first_name, level, city, role")
-    .eq("city", city)
-    .order("first_name");
+    const { data, error } = await supabase.from("profiles").select("id, first_name, level, city, role").eq("city", city).order("first_name");
 
+    if (error) console.log("Kunde inte hämta spelare:", error);
+    return (data ?? []) as Profile[];
+};
 
-  if (error) console.log("Kunde inte hämta spelare:", error);
-  return (data ?? []) as Profile[];
+export const getAllPlayers = async () => {
+    const { data, error } = await supabase.from("profiles").select("*").order("first_name");
+
+    if (error) console.log("Kunde inte hämta alla spelare:", error);
+    return (data ?? []) as Profile[];
 };
