@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import LevelBadge from "../components/auth/LevelBadge";
 import CoachCard from "../components/CoachCard";
 import GameCard from "../components/GameCard";
 import VenueCard from "../components/VenueCard";
 import type { Profile } from "../context/AuthContext";
 import useAuth from "../hooks/useAuth";
+import { supabase } from "../lib/supabaseClient";
+import { startConversation } from "../service/chatService";
 import { getCoachesInCity } from "../service/coachService";
 import { getAllPlayers, getGames, getPlayersInCity } from "../service/gameService";
 import { getVenuesInCity, searchVenues } from "../service/venueService";
@@ -30,6 +32,7 @@ const isValidTab = (value: string | null): value is Tab => value === "venues" ||
 const ExplorePage = () => {
     const { currentUser, profile } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
+    const navigate = useNavigate();
 
     // Flik, ort och sökord läses direkt från URL:en (med fallback)
     const rawTab = searchParams.get("tab");
@@ -37,12 +40,34 @@ const ExplorePage = () => {
     const city = searchParams.get("city")?.trim() || profile?.city || "Malmö";
     const urlQuery = searchParams.get("q") ?? "";
 
+    const [cities, setCities] = useState<string[]>([]);
     const [draftQuery, setDraftQuery] = useState<string | null>(null);
+    const [manualTabForQuery, setManualTabForQuery] = useState<string | null>(null);
     const search = draftQuery ?? urlQuery;
     const q = search.trim().toLowerCase();
     const isSearching = q.length > 0;
 
-    const updateParams = (nextTab: Tab, nextQuery: string) => {
+    // Se till att aktiv ort alltid finns med i dropdownen
+    const cityOptions = Array.from(new Set([...cities, city]));
+
+    // Hämta orter i bokstavsordning
+    useEffect(() => {
+        let cancelled = false;
+        supabase
+            .from("cities")
+            .select("name")
+            .order("name")
+            .then(({ data }) => {
+                if (!cancelled && data) {
+                    setCities(data.map((c) => c.name));
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const updateParams = (nextTab: Tab, nextQuery: string, nextCity: string = city) => {
         const params = new URLSearchParams(searchParams);
         if (nextTab === "venues") {
             params.delete("tab");
@@ -50,8 +75,10 @@ const ExplorePage = () => {
             params.set("tab", nextTab);
         }
 
-        if (city) {
-            params.set("city", city);
+        if (nextCity) {
+            params.set("city", nextCity);
+        } else {
+            params.delete("city");
         }
 
         const trimmed = nextQuery.trim();
@@ -64,19 +91,15 @@ const ExplorePage = () => {
         setSearchParams(params, { replace: true });
     };
 
-    const handleTabChange = (nextTab: Tab) => {
-        updateParams(nextTab, search);
+    const handleCityChange = (nextCity: string) => {
+        updateParams(tab, search, nextCity);
     };
 
-    const handleSearchChange = (nextQuery: string) => {
-        setDraftQuery(nextQuery);
-        updateParams(tab, nextQuery);
-    };
-
-    const handleSearchSubmit = (e: { preventDefault: () => void }) => {
-        e.preventDefault();
-        setDraftQuery(null);
-        updateParams(tab, search);
+    const handleWrite = async (otherUserId: string) => {
+        const conversationId = await startConversation(otherUserId);
+        if (conversationId) {
+            navigate(`/chat/${conversationId}`);
+        }
     };
 
     // Data per flik. Vi sparar vilken ort den hämtades för, så att vi vet när den laddas.
@@ -165,17 +188,49 @@ const ExplorePage = () => {
                 : 0,
         );
 
+    const isSearchDataReady = allVenues !== null && allGames !== null && coachResult?.city === city && (!currentUser || allPlayers !== null);
+
+    const counts: Record<Tab, number> = {
+        venues: venues.length,
+        games: games.length,
+        players: players.length,
+        coaches: coaches.length,
+    };
+
+    // Om nuvarande flik har 0 träffar vid sökning men en annan flik har träffar, visa den fliken direkt
+    const activeTab: Tab =
+        isSearching && isSearchDataReady && manualTabForQuery !== q && counts[tab] === 0
+            ? ((["players", "games", "coaches", "venues"] as Tab[]).find((t) => counts[t] > 0) ?? tab)
+            : tab;
+
+    const handleTabChange = (nextTab: Tab) => {
+        setManualTabForQuery(isSearching ? q : null);
+        updateParams(nextTab, search);
+    };
+
+    const handleSearchChange = (nextQuery: string) => {
+        setDraftQuery(nextQuery);
+        updateParams(activeTab, nextQuery);
+    };
+
+    const handleSearchSubmit = (e: { preventDefault: () => void }) => {
+        e.preventDefault();
+        setDraftQuery(null);
+        setManualTabForQuery(null);
+        updateParams(activeTab, search);
+    };
+
     // Laddas fliken just nu?
     const isLoading =
-        tab === "venues"
+        activeTab === "venues"
             ? isSearching
                 ? allVenues === null
                 : venueResult?.city !== city
-            : tab === "games"
+            : activeTab === "games"
               ? isSearching
                   ? allGames === null
                   : gameResult?.city !== city
-              : tab === "players"
+              : activeTab === "players"
                 ? !!currentUser && (isSearching ? allPlayers === null : playerResult?.city !== city)
                 : coachResult?.city !== city;
 
@@ -187,7 +242,7 @@ const ExplorePage = () => {
         games: `${games.length} kommande spel i ${locationLabel}`,
         players: `${players.length} spelare i ${locationLabel}`,
         coaches: `${coaches.length} ${coaches.length === 1 ? "coach" : "coacher"} i ${isSearching ? `${city} (${search.trim()})` : city}`,
-    }[tab];
+    }[activeTab];
 
     const fullName = (p: Profile) => `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim();
 
@@ -208,47 +263,79 @@ const ExplorePage = () => {
                 <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Hitta i {city}</h1>
                 <p className="mt-3 text-lg text-[#A3AEC4]">Banor, spel, spelare och coacher i närheten, samlat på ett ställe.</p>
 
-                {/* Sökbar – samma stil som på startsidan */}
-                <form onSubmit={handleSearchSubmit} className="mt-8">
-                    <div className="flex h-14 w-full items-center rounded-2xl bg-white p-1.5 pl-5 shadow-sm transition focus-within:ring-4 focus-within:ring-[#8AB0E3]/40">
-                        <label htmlFor="explore-search" className="sr-only">
-                            Sök efter platser, spel eller personer
-                        </label>
-                        <input
-                            id="explore-search"
-                            type="search"
-                            value={search}
-                            onChange={(e) => handleSearchChange(e.target.value)}
-                            placeholder="Sök efter platser, spel eller personer …"
-                            className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-navy outline-none placeholder:text-slate-400"
-                        />
-                        <button
-                            type="submit"
-                            aria-label="Sök"
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2762A8] text-white transition hover:bg-[#1E4F8A]"
-                        >
+                {/* Ort + Sökbar – samma stil som på startsidan */}
+                <form onSubmit={handleSearchSubmit} className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <label className="flex w-full flex-col items-start gap-1.5 text-left sm:w-auto">
+                        <span className="text-xs font-bold uppercase tracking-wider text-white/80">Ort</span>
+                        <div className="relative w-full sm:w-44">
+                            <select
+                                value={city}
+                                onChange={(e) => handleCityChange(e.target.value)}
+                                className="h-14 w-full cursor-pointer appearance-none rounded-2xl bg-white pl-4 pr-10 text-base font-bold text-navy shadow-sm outline-none ring-1 ring-black/5 focus:ring-4 focus:ring-[#8AB0E3]/40"
+                            >
+                                {cityOptions.map((cityName) => (
+                                    <option key={cityName} value={cityName}>
+                                        {cityName}
+                                    </option>
+                                ))}
+                            </select>
                             <svg
-                                width="20"
-                                height="20"
-                                viewBox="0 0 24 24"
+                                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
+                                viewBox="0 0 20 20"
                                 fill="none"
                                 stroke="currentColor"
-                                strokeWidth="2.4"
+                                strokeWidth="2.2"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                                 aria-hidden="true"
                             >
-                                <circle cx="11" cy="11" r="7" />
-                                <path d="M20 20l-4-4" />
+                                <path d="M6 8l4 4 4-4" />
                             </svg>
-                        </button>
+                        </div>
+                    </label>
+
+                    <div className="flex w-full flex-1 flex-col items-start gap-1.5 text-left">
+                        <span className="hidden text-xs font-bold uppercase tracking-wider text-white/80 sm:inline">Sök</span>
+                        <div className="flex h-14 w-full items-center rounded-2xl bg-white p-1.5 pl-5 shadow-sm transition focus-within:ring-4 focus-within:ring-[#8AB0E3]/40">
+                            <label htmlFor="explore-search" className="sr-only">
+                                Sök efter platser, spel eller personer
+                            </label>
+                            <input
+                                id="explore-search"
+                                type="search"
+                                value={search}
+                                onChange={(e) => handleSearchChange(e.target.value)}
+                                placeholder="Sök efter platser, spel eller personer …"
+                                className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-navy outline-none placeholder:text-slate-400"
+                            />
+                            <button
+                                type="submit"
+                                aria-label="Sök"
+                                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2762A8] text-white transition hover:bg-[#1E4F8A]"
+                            >
+                                <svg
+                                    width="20"
+                                    height="20"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.4"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path d="M20 20l-4-4" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                 </form>
 
                 {/* FLIKARNA */}
                 <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" role="tablist">
                     {TABS.map((t) => {
-                        const active = tab === t.value;
+                        const active = activeTab === t.value;
                         return (
                             <button
                                 key={t.value}
@@ -278,9 +365,9 @@ const ExplorePage = () => {
                 {/* INNEHÅLLET I FLIKEN */}
                 <div className="mt-4">
                     {/* BANOR */}
-                    {tab === "venues" && !isLoading && (
+                    {activeTab === "venues" && !isLoading && (
                         <div className="flex flex-col gap-4">
-                            {venues.length === 0 && <Empty title="Inga banor hittades" text="Prova ett annat sökord." />}
+                            {venues.length === 0 && <Empty title="Inga banor hittades" text="Prova ett annat sökord eller byt ort." />}
                             {venues.map((venue) => (
                                 <VenueCard key={venue.id} venue={venue} />
                             ))}
@@ -288,7 +375,7 @@ const ExplorePage = () => {
                     )}
 
                     {/* SPEL */}
-                    {tab === "games" && !isLoading && (
+                    {activeTab === "games" && !isLoading && (
                         <>
                             {games.length === 0 ? (
                                 <Empty title="Inga kommande spel" text="Bli först med att skapa ett spel här." />
@@ -303,7 +390,7 @@ const ExplorePage = () => {
                     )}
 
                     {/* SPELARE */}
-                    {tab === "players" && (
+                    {activeTab === "players" && (
                         <>
                             {!currentUser ? (
                                 <Empty
@@ -312,7 +399,7 @@ const ExplorePage = () => {
                                     link={{ to: "/login", label: "Logga in" }}
                                 />
                             ) : isLoading ? null : players.length === 0 ? (
-                                <Empty title="Inga andra spelare här än" text="Prova ett annat sökord." />
+                                <Empty title="Inga andra spelare här än" text="Prova ett annat sökord eller byt ort." />
                             ) : (
                                 <ul className="flex flex-col gap-3">
                                     {players.map((p) => {
@@ -329,11 +416,10 @@ const ExplorePage = () => {
                                                         <span className="text-sm text-[#A3AEC4]">{p.city}</span>
                                                     </div>
                                                 </div>
-                                                {/* Skriv kopplas ihop när chatten finns */}
                                                 <button
                                                     type="button"
-                                                    disabled
-                                                    className="h-11 rounded-xl border border-[#2A3655] px-4 font-bold text-white disabled:opacity-50"
+                                                    onClick={() => handleWrite(p.id)}
+                                                    className="h-11 rounded-xl border border-[#2A3655] px-4 font-bold text-white hover:border-[#A3AEC4]"
                                                 >
                                                     Skriv
                                                 </button>
@@ -346,9 +432,9 @@ const ExplorePage = () => {
                     )}
 
                     {/* COACHER */}
-                    {tab === "coaches" && !isLoading && (
+                    {activeTab === "coaches" && !isLoading && (
                         <div className="flex flex-col gap-4">
-                            {coaches.length === 0 && <Empty title="Inga coacher här än" text="Prova ett annat sökord." />}
+                            {coaches.length === 0 && <Empty title="Inga coacher här än" text="Prova ett annat sökord eller byt ort." />}
                             {coaches.map((coach) => (
                                 <CoachCard key={coach.id} coach={coach} />
                             ))}

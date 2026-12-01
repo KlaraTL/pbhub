@@ -99,95 +99,100 @@ export const HomePage = () => {
             <section className="relative overflow-hidden text-white">
                 <HeroBackground />
 
-                <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-20 text-center sm:py-28">
-                    {profile && <p className="mb-3 font-semibold text-white/80">Hej {profile.first_name}!</p>}
+                <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 pb-14 pt-10 text-center sm:py-28">
+                    {profile && <p className="mb-2 text-sm font-semibold text-white/80 sm:mb-3 sm:text-base">Hej {profile.first_name}!</p>}
 
-                    <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl">Hitta pickleball nära dig</h1>
-                    <p className="mt-4 text-lg text-white/85 sm:text-xl">Spel, banor, spelare och coacher i din stad, samlat på ett ställe.</p>
+                    <h1 className="text-3xl font-extrabold tracking-tight sm:text-6xl">Hitta pickleball nära dig</h1>
+                    <p className="mt-3 max-w-md text-base text-white/85 sm:mt-4 sm:max-w-none sm:text-xl">
+                        Spel, banor, spelare och coacher i din stad, samlat på ett ställe.
+                    </p>
 
-                    {/* Ort + Sökfält (skickar vidare till /explore) */}
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            const params = new URLSearchParams({ city });
-                            if (searchQuery.trim()) params.set("q", searchQuery.trim());
-                            navigate(`/utforska?${params.toString()}`);
-                        }}
-                        className="mt-8 flex w-full max-w-2xl flex-col items-stretch gap-3 sm:flex-row sm:items-center"
-                    >
-                        <label className="flex items-center justify-between gap-3 font-bold sm:justify-start">
-                            <span>Ort</span>
-                            <div className="relative flex-1 sm:flex-initial">
-                                <select
-                                    value={city}
-                                    onChange={(e) => setSelectedCity(e.target.value)}
-                                    className="h-12 w-full min-w-40 cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 font-bold text-navy outline-none sm:w-auto"
-                                >
-                                    {cityOptions.map((cityName) => (
-                                        <option key={cityName} value={cityName}>
-                                            {cityName}
-                                        </option>
-                                    ))}
-                                </select>
-                                <svg
-                                    className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
-                                    viewBox="0 0 20 20"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M6 8l4 4 4-4" />
-                                </svg>
-                            </div>
-                        </label>
+                    {/* Ort + Sökfält (skickar vidare till /utforska) */}
+                   <form
+    onSubmit={(e) => {
+        e.preventDefault();
+        const params = new URLSearchParams({ city });
+        if (searchQuery.trim()) params.set("q", searchQuery.trim());
+        navigate(`/utforska?${params.toString()}`);
+    }}
+    className="mt-6 flex w-full max-w-2xl flex-col gap-3 sm:mt-8 sm:flex-row sm:items-end"
+>
+    <label className="flex w-full flex-col items-start gap-1.5 text-left sm:w-auto">
+        <span className="text-xs font-bold uppercase tracking-wider text-white/80">Ort</span>
+        <div className="relative w-full sm:w-44">
+            <select
+                value={city}
+                onChange={(e) => setSelectedCity(e.target.value)}
+                className="h-12 w-full cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 text-base font-bold text-navy shadow-sm outline-none ring-1 ring-black/5 focus:ring-4 focus:ring-[#8AB0E3]/40"
+            >
+                {cityOptions.map((cityName) => (
+                    <option key={cityName} value={cityName}>
+                        {cityName}
+                    </option>
+                ))}
+            </select>
+            <svg
+                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M6 8l4 4 4-4" />
+            </svg>
+        </div>
+    </label>
 
-                        <div className="flex h-12 flex-1 items-center rounded-xl bg-white p-1 pl-4 text-navy shadow-sm">
-                            <input
-                                type="search"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Sök spel eller bana ..."
-                                aria-label="Sök spel eller bana"
-                                className="h-full w-full bg-transparent text-base font-medium text-navy placeholder:text-navy/55 outline-none"
-                            />
-                            <button
-                                type="submit"
-                                aria-label="Sök"
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2B5EA7] text-white transition hover:brightness-110"
-                            >
-                                <svg
-                                    className="h-5 w-5"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.4"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <circle cx="11" cy="11" r="7" />
-                                    <path d="M21 21l-4.35-4.35" />
-                                </svg>
-                            </button>
-                        </div>
-                    </form>
+    <div className="flex w-full flex-1 flex-col items-start gap-1.5 text-left">
+        <span className="hidden text-xs font-bold uppercase tracking-wider text-white/80 sm:inline">Sök</span>
+        <div className="flex h-12 w-full items-center rounded-xl bg-white p-1 pl-4 text-navy shadow-sm ring-1 ring-black/5 focus-within:ring-4 focus-within:ring-[#8AB0E3]/40">
+            <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Sök spel eller bana …"
+                aria-label="Sök spel eller bana"
+                className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-navy placeholder:text-navy/50 outline-none"
+            />
+            <button
+                type="submit"
+                aria-label="Sök"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2B5EA7] text-white transition hover:bg-[#224C88]"
+            >
+                <svg
+                    className="h-5 w-5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.35-4.35" />
+                </svg>
+            </button>
+        </div>
+    </div>
+</form>
 
-                    <Link to="/skapa-spel" className="mt-6 font-bold text-white underline decoration-ball decoration-2 underline-offset-4">
+                    <Link to="/skapa-spel" className="mt-5 font-bold text-white underline decoration-ball decoration-2 underline-offset-4 sm:mt-6">
                         eller skapa ett eget spel →
                     </Link>
                 </div>
             </section>
 
             {/* KOMMANDE SPEL */}
-            <section className="mx-auto max-w-6xl px-4 py-10 sm:px-8">
+            <section className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-10">
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                    <h2 className="text-3xl font-extrabold text-white">Kommande spel i {city}</h2>
+                    <h2 className="text-2xl font-extrabold text-white sm:text-3xl">Kommande spel i {city}</h2>
 
                     {games.length > 0 && (
-                        <Link to={`/explore?city=${encodeURIComponent(city)}`} className="font-bold text-[#8AB0E3] hover:underline">
+                        <Link to={`/utforska?city=${encodeURIComponent(city)}`} className="font-bold text-[#8AB0E3] hover:underline">
                             Visa alla spel →
                         </Link>
                     )}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
+import { supabase } from "../../lib/supabaseClient";
+import { getUnreadCount } from "../../service/chatService";
 
 function linkStyle({ isActive }: { isActive: boolean }) {
     if (isActive) {
@@ -15,7 +17,9 @@ function mobileLinkStyle({ isActive }: { isActive: boolean }) {
 
 export const Navigation = () => {
     const [open, setOpen] = useState(false);
-    const { profile } = useAuth();
+    const { currentUser, profile } = useAuth();
+    const location = useLocation();
+    const [unread, setUnread] = useState(0);
     const close = () => setOpen(false);
 
     // Lås scroll på bakgrunden när mobilmenyn är öppen
@@ -25,6 +29,26 @@ export const Navigation = () => {
             document.body.style.overflow = "";
         };
     }, [open]);
+
+    useEffect(() => {
+        if (!currentUser) return;
+        let cancelled = false;
+
+        const update = () =>
+            getUnreadCount(currentUser.id).then((n) => {
+                if (!cancelled) setUnread(n);
+            });
+
+        update();
+
+        // Uppdatera när ett nytt meddelande kommer, eller när något markeras som läst
+        const channel = supabase.channel("unread").on("postgres_changes", { event: "*", schema: "public", table: "messages" }, update).subscribe();
+
+        return () => {
+            cancelled = true;
+            supabase.removeChannel(channel);
+        };
+    }, [currentUser, location.pathname]);
 
     return (
         <header className="bg-navy text-white md:sticky md:top-0 md:z-40">
@@ -48,6 +72,7 @@ export const Navigation = () => {
                     </NavLink>
                     <NavLink to="/chatt" className={linkStyle}>
                         Chatt
+                        {currentUser && unread > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">{unread}</span>}
                     </NavLink>
                 </div>
 
@@ -133,6 +158,9 @@ export const Navigation = () => {
                             </NavLink>
                             <NavLink to="/chatt" className={mobileLinkStyle} onClick={close}>
                                 Chatt
+                                {currentUser && unread > 0 && (
+                                    <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-sm text-white">{unread}</span>
+                                )}
                             </NavLink>
                         </div>
                     </div>

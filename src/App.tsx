@@ -28,19 +28,20 @@ const App = () => {
                     {/* Öppna sidor */}
                     <Route path="/" element={<HomePage />} />
                     <Route path="/utforska" element={<ExplorePage />} />
-                    <Route path="/chatt" element={<ChatPage />} />
                     <Route path="/logga-in" element={<LoginPage />} />
                     <Route path="/admin/login" element={<AdminLoginPage />} />
                     <Route path="/skapa-konto" element={<SignupPage />} />
                     <Route path="/logga-ut" element={<LogoutPage />} />
-
                     <Route path="/games/:id" element={<GameDetailsPage />} />
-                    <Route path="/skapa-spel" element={<CreateGamePage />} />
 
                     {/* Skyddade sidor (kräver inloggning) */}
                     <Route element={<ProtectedRoutes />}>
+                        <Route path="/skapa-spel" element={<CreateGamePage />} />
                         <Route path="/mina-spel" element={<MyGamesPage />} />
                         <Route path="/profil" element={<ProfilePage />} />
+                        <Route path="/chatt" element={<ChatPage />} />
+                        <Route path="/chat" element={<ChatPage />} />
+                        <Route path="/chat/:id" element={<ChatPage />} />
                     </Route>
 
                     {/* Skyddade admin-sidor (kräver inloggning + rollen "admin") */}

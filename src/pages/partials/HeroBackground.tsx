@@ -11,41 +11,41 @@ const HeroBackground = ({ h = 620 }: { h?: number }) => {
 
       {/* Ytterkanten runt banan */}
       <polygon
-        points={`180,${h} 1260,${h} 1000,${h * 0.36} 440,${h * 0.36}`}
+        points={`40,${h} 1400,${h} 1060,${h * 0.44} 380,${h * 0.44}`}
         fill="#1C3566"
       />
 
       {/* Själva spelytan */}
       <polygon
-        points={`300,${h} 1140,${h} 940,${h * 0.43} 500,${h * 0.43}`}
+        points={`160,${h} 1280,${h} 990,${h * 0.5} 450,${h * 0.5}`}
         fill="#2B5C99"
       />
 
       {/* Linjerna på banan */}
       <g fill="none" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="3">
         <polygon
-          points={`300,${h} 1140,${h} 940,${h * 0.43} 500,${h * 0.43}`}
+          points={`160,${h} 1280,${h} 990,${h * 0.5} 450,${h * 0.5}`}
         />
-        <line x1="420" y1={h * 0.66} x2="1020" y2={h * 0.66} />
-        <line x1="720" y1={h * 0.66} x2="720" y2={h} />
+        <line x1="300" y1={h * 0.7} x2="1140" y2={h * 0.7} />
+        <line x1="720" y1={h * 0.7} x2="720" y2={h} />
       </g>
 
       {/* Nätet */}
       <line
-        x1="400"
-        y1={h * 0.6}
-        x2="1040"
-        y2={h * 0.6}
+        x1="280"
+        y1={h * 0.65}
+        x2="1160"
+        y2={h * 0.65}
         stroke="#FFFFFF"
         strokeOpacity="0.3"
         strokeWidth="4"
       />
 
       {/* Den gula bollen */}
-      <circle cx="1075" cy={h * 0.36} r="14" fill="#D9F24B" />
+      <circle cx="1120" cy={h * 0.45} r="16" fill="#D9F24B" />
 
       {/* Mörkt lager över allt, så att texten syns tydligt */}
-      <rect width="1440" height={h} fill="#13224A" opacity="0.4" />
+      <rect width="1440" height={h} fill="#13224A" opacity="0.45" />
     </svg>
   );
 };
