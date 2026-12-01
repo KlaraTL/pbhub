@@ -7,8 +7,8 @@ interface VenueRow {
     city: string;
     area?: string | null;
     address?: string | null;
-    indoor?: boolean | null;
-    price?: number | null;
+    type?: string | null;
+    price?: string | null;
     image_url?: string | null;
 }
 
@@ -16,10 +16,9 @@ interface CoachRow {
     id: string;
     name: string;
     city?: string | null;
-    specialty?: string | null;
-    levels?: string | null;
-    lesson_type?: string | null;
-    price?: number | null;
+    levels?: string[] | null;
+    kind?: string | null;
+    price?: string | null;
     contact?: string | null;
     coach_venues?: { venue_id: string; venues?: { name: string } | null }[];
 }
@@ -41,7 +40,7 @@ const AdminDashboardPage = () => {
     const [vCity, setVCity] = useState("");
     const [vArea, setVArea] = useState("");
     const [vAddress, setVAddress] = useState("");
-    const [vIndoor, setVIndoor] = useState(true);
+    const [vType, setVType] = useState("Inomhus");
     const [vPrice, setVPrice] = useState("");
     const [vImageUrl, setVImageUrl] = useState("");
 
@@ -51,9 +50,8 @@ const AdminDashboardPage = () => {
     const [coachId, setCoachId] = useState<string | null>(null);
     const [cName, setCName] = useState("");
     const [cCity, setCCity] = useState("");
-    const [cSpec, setCSpec] = useState("");
     const [cLevels, setCLevels] = useState("");
-    const [cLessonType, setCLessonType] = useState("");
+    const [cKind, setCKind] = useState("");
     const [cPrice, setCPrice] = useState("");
     const [cContact, setCContact] = useState("");
     const [cVenues, setCVenues] = useState<string[]>([]);
@@ -93,7 +91,7 @@ const AdminDashboardPage = () => {
         setVCity("");
         setVArea("");
         setVAddress("");
-        setVIndoor(true);
+        setVType("Inomhus");
         setVPrice("");
         setVImageUrl("");
         setVenueFormOpen(false);
@@ -105,22 +103,21 @@ const AdminDashboardPage = () => {
         setVCity(v.city);
         setVArea(v.area ?? "");
         setVAddress(v.address ?? "");
-        setVIndoor(v.indoor ?? true);
-        setVPrice(v.price != null ? String(v.price) : "");
+        setVType(v.type || "Inomhus");
+        setVPrice(v.price ?? "");
         setVImageUrl(v.image_url ?? "");
         setVenueFormOpen(true);
     };
 
     const saveVenue = async (e: React.FormEvent) => {
         e.preventDefault();
-        const parsedPrice = vPrice.trim() ? Number(vPrice) : null;
         const payload = {
             name: vName.trim(),
             city: vCity.trim(),
             area: vArea.trim() || null,
             address: vAddress.trim() || null,
-            indoor: vIndoor,
-            price: parsedPrice,
+            type: vType,
+            price: vPrice.trim() || null,
             image_url: vImageUrl.trim() || null,
         };
         const { error } = venueId ? await supabase.from("venues").update(payload).eq("id", venueId) : await supabase.from("venues").insert(payload);
@@ -147,9 +144,8 @@ const AdminDashboardPage = () => {
         setCoachId(null);
         setCName("");
         setCCity("");
-        setCSpec("");
         setCLevels("");
-        setCLessonType("");
+        setCKind("");
         setCPrice("");
         setCContact("");
         setCVenues([]);
@@ -160,10 +156,9 @@ const AdminDashboardPage = () => {
         setCoachId(c.id);
         setCName(c.name);
         setCCity(c.city ?? "");
-        setCSpec(c.specialty ?? "");
-        setCLevels(c.levels ?? "");
-        setCLessonType(c.lesson_type ?? "");
-        setCPrice(c.price != null ? String(c.price) : "");
+        setCLevels((c.levels ?? []).join(", "));
+        setCKind(c.kind ?? "");
+        setCPrice(c.price ?? "");
         setCContact(c.contact ?? "");
         setCVenues((c.coach_venues ?? []).map((x) => x.venue_id));
         setCoachFormOpen(true);
@@ -171,14 +166,17 @@ const AdminDashboardPage = () => {
 
     const saveCoach = async (e: React.FormEvent) => {
         e.preventDefault();
-        const parsedPrice = cPrice.trim() ? Number(cPrice) : null;
+        const parsedLevels = cLevels
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+
         const payload = {
             name: cName.trim(),
             city: cCity.trim() || null,
-            specialty: cSpec.trim() || null,
-            levels: cLevels.trim() || null,
-            lesson_type: cLessonType.trim() || null,
-            price: parsedPrice,
+            levels: parsedLevels,
+            kind: cKind.trim(),
+            price: cPrice.trim() || null,
             contact: cContact.trim() || null,
         };
 
@@ -228,7 +226,7 @@ const AdminDashboardPage = () => {
                                     setVCity("");
                                     setVArea("");
                                     setVAddress("");
-                                    setVIndoor(true);
+                                    setVType("Inomhus");
                                     setVPrice("");
                                     setVImageUrl("");
                                     setVenueFormOpen(true);
@@ -248,9 +246,8 @@ const AdminDashboardPage = () => {
                                     setCoachId(null);
                                     setCName("");
                                     setCCity("");
-                                    setCSpec("");
                                     setCLevels("");
-                                    setCLessonType("");
+                                    setCKind("");
                                     setCPrice("");
                                     setCContact("");
                                     setCVenues([]);
@@ -276,7 +273,7 @@ const AdminDashboardPage = () => {
                                 setConfirmDeleteCoachId(null);
                             }}
                             className={`h-10 rounded-xl px-4 text-sm font-bold ${
-                                tab === t ? "bg-[#D9F24B] text-[#0F1830]" : "border border-[#2A3655] bg-[#172241]"
+                                tab === t ? "bg-ball text-[#0F1830]" : "border border-[#2A3655] bg-[#172241]"
                             }`}
                         >
                             {t === "venues" ? `Banor (${venues.length})` : `Coacher (${coaches.length})`}
@@ -284,7 +281,7 @@ const AdminDashboardPage = () => {
                     ))}
                 </div>
 
-                {msg && <p className="mt-4 rounded-xl border border-[#2A3655] bg-[#172241] p-3 text-sm text-[#D9F24B]">{msg}</p>}
+                {msg && <p className="mt-4 rounded-xl border border-[#2A3655] bg-[#172241] p-3 text-sm text-ball">{msg}</p>}
 
                 {tab === "venues" ? (
                     <div className="mt-6 space-y-5">
@@ -308,11 +305,12 @@ const AdminDashboardPage = () => {
                                     />
                                     <input placeholder="Område" value={vArea} onChange={(e) => setVArea(e.target.value)} className={inputCls} />
                                     <input placeholder="Adress" value={vAddress} onChange={(e) => setVAddress(e.target.value)} className={inputCls} />
+                                    <select value={vType} onChange={(e) => setVType(e.target.value)} className={inputCls}>
+                                        <option value="Inomhus">Inomhus</option>
+                                        <option value="Utomhus">Utomhus</option>
+                                    </select>
                                     <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        placeholder="Pris (kr)"
+                                        placeholder="Pris (t.ex. Gratis eller 160)"
                                         value={vPrice}
                                         onChange={(e) => setVPrice(e.target.value)}
                                         className={inputCls}
@@ -321,18 +319,9 @@ const AdminDashboardPage = () => {
                                         placeholder="Bild-URL"
                                         value={vImageUrl}
                                         onChange={(e) => setVImageUrl(e.target.value)}
-                                        className={inputCls}
+                                        className={`${inputCls} sm:col-span-2`}
                                     />
                                 </div>
-                                <label className="flex items-center gap-2 pt-1 text-sm">
-                                    <input
-                                        type="checkbox"
-                                        checked={vIndoor}
-                                        onChange={(e) => setVIndoor(e.target.checked)}
-                                        className="accent-[#D9F24B]"
-                                    />
-                                    <span>Inomhusbana (avmarkerad = utomhus)</span>
-                                </label>
                                 <div className="flex gap-2 pt-2">
                                     <button type="submit" className={btnPrimary}>
                                         {venueId ? "Spara" : "Lägg till"}
@@ -353,11 +342,7 @@ const AdminDashboardPage = () => {
                                     <div>
                                         <p className="font-bold">{v.name}</p>
                                         <p className="text-sm text-[#A3AEC4]">
-                                            {v.city}
-                                            {v.area ? ` · ${v.area}` : ""}
-                                            {v.address ? ` · ${v.address}` : ""}
-                                            {v.indoor !== undefined && v.indoor !== null ? ` · ${v.indoor ? "Inomhus" : "Utomhus"}` : ""}
-                                            {v.price != null ? ` · ${v.price} kr` : ""}
+                                            {[v.city, v.area, v.address, v.type, v.price].filter(Boolean).join(" · ")}
                                         </p>
                                     </div>
                                     <div className="flex gap-2">
@@ -405,16 +390,14 @@ const AdminDashboardPage = () => {
                                         className={inputCls}
                                     />
                                     <input
+                                        required
                                         placeholder="Lektionstyp (t.ex. Privat, Grupp)"
-                                        value={cLessonType}
-                                        onChange={(e) => setCLessonType(e.target.value)}
+                                        value={cKind}
+                                        onChange={(e) => setCKind(e.target.value)}
                                         className={inputCls}
                                     />
                                     <input
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        placeholder="Pris (kr)"
+                                        placeholder="Pris (t.ex. 500 kr/h)"
                                         value={cPrice}
                                         onChange={(e) => setCPrice(e.target.value)}
                                         className={inputCls}
@@ -424,12 +407,6 @@ const AdminDashboardPage = () => {
                                         value={cContact}
                                         onChange={(e) => setCContact(e.target.value)}
                                         className={inputCls}
-                                    />
-                                    <input
-                                        placeholder="Inriktning"
-                                        value={cSpec}
-                                        onChange={(e) => setCSpec(e.target.value)}
-                                        className={`${inputCls} sm:col-span-2`}
                                     />
                                 </div>
                                 <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-[#2A3655] bg-[#0F1830] p-3 text-sm">
@@ -441,7 +418,7 @@ const AdminDashboardPage = () => {
                                                 onChange={() =>
                                                     setCVenues((prev) => (prev.includes(v.id) ? prev.filter((id) => id !== v.id) : [...prev, v.id]))
                                                 }
-                                                className="accent-[#D9F24B]"
+                                                className="accent-ball"
                                             />
                                             <span>
                                                 {v.name} ({v.city})
@@ -466,6 +443,7 @@ const AdminDashboardPage = () => {
                                     .map((x) => x.venues?.name)
                                     .filter(Boolean)
                                     .join(", ");
+                                const levelsText = (c.levels ?? []).join(", ");
                                 return (
                                     <div
                                         key={c.id}
@@ -474,9 +452,7 @@ const AdminDashboardPage = () => {
                                         <div>
                                             <p className="font-bold">{c.name}</p>
                                             <p className="text-sm text-[#A3AEC4]">
-                                                {[c.city, c.levels, c.lesson_type, c.price != null ? `${c.price} kr` : null, c.contact, c.specialty]
-                                                    .filter(Boolean)
-                                                    .join(" · ")}
+                                                {[c.city, levelsText, c.kind, c.price, c.contact].filter(Boolean).join(" · ")}
                                             </p>
                                             {names && <p className="mt-1 text-xs text-[#8AB0E3]">Banor: {names}</p>}
                                         </div>

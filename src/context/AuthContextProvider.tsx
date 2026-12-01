@@ -50,33 +50,39 @@ const AuthContextProvider = ({ children }: PropsWithChildren) => {
         const { data } = supabase.auth.onAuthStateChange((event, session) => {
             console.log("Authstate changed:", { event, email: session?.user.email });
 
-            const user = session?.user ?? null;
-            setCurrentUser(user);
+            const nextUser = session?.user ?? null;
 
-            if (user) {
-                // Någon är inloggad: profilen ska hämtas
-                setIsProfileLoading(true);
-            } else {
-                // Ingen är inloggad: ingen profil
-                setProfile(null);
-                setIsProfileLoading(false);
-            }
+            setCurrentUser((prevUser) => {
+                if (!nextUser) {
+                    setProfile(null);
+                    setIsProfileLoading(false);
+                    return null;
+                }
 
-            setIsLoading(false); // nu vet vi om någon är inloggad
+                // Sätt bara isProfileLoading = true om användaren faktiskt är ny / bytt
+                if (prevUser?.id !== nextUser.id) {
+                    setIsProfileLoading(true);
+                }
+
+                return nextUser;
+            });
+
+            setIsLoading(false);
         });
 
         return () => data.subscription.unsubscribe();
     }, []);
 
-    // 2. Hämta profilen när användaren ändras.
-    //    State ändras bara i .then, alltså efter att hämtningen är klar.
+    // 2. Hämta profilen bara när användarens ID ändras (inte vid token-refresh vid fönsterfokus)
+    const currentUserId = currentUser?.id ?? null;
+
     useEffect(() => {
-        if (!currentUser) return;
+        if (!currentUserId) return;
 
         let cancelled = false;
 
-        getProfile(currentUser.id).then((data) => {
-            if (cancelled) return; // användaren hann byta, ignorera svaret
+        getProfile(currentUserId).then((data) => {
+            if (cancelled) return;
             setProfile(data);
             setIsProfileLoading(false);
         });
@@ -84,9 +90,8 @@ const AuthContextProvider = ({ children }: PropsWithChildren) => {
         return () => {
             cancelled = true;
         };
-    }, [currentUser]);
+    }, [currentUserId]);
 
-    // Spinner medan appen kollar om någon är inloggad
     if (isLoading) {
         return (
             <div className="flex justify-center py-20" role="status">
