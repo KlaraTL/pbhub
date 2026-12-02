@@ -23,7 +23,14 @@ const Footer = () => {
                     <Link to="/skapa-spel" className="transition hover:text-white">
                         Skapa spel
                     </Link>
-                   
+                    <a
+                        href="https://www.pickleballsweden.org/spelregler-pickleball"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="transition hover:text-white"
+                    >
+                        Spelregler
+                    </a>
                 </nav>
 
                 {/* Höger: Diskret adminlänk */}
@@ -34,7 +41,7 @@ const Footer = () => {
                             role === "admin" ? "font-semibold text-ball transition hover:underline" : "text-[#A3AEC4]/60 transition hover:text-white"
                         }
                     >
-                        {role === "admin" ? "Adminpanel" : "Admin"}
+                        {role === "admin" ? "Adminpanel" : " Logga in Admin"}
                     </Link>
                 </div>
             </div>
