@@ -6,15 +6,21 @@ const VENUE_SELECT = `
   games ( id, starts_at, level, max_players, game_participants ( count ) )
 `;
 
-// Hämtar platserna i en ort, med deras kommande spel
+// Hämtar platserna i en ort (eller alla orter om city är tom), med deras kommande spel
 export const getVenuesInCity = async (city: string) => {
-    const { data, error } = await supabase
+    const cleanCity = city.trim();
+    let query = supabase
         .from("venues")
         .select(VENUE_SELECT)
-        .eq("city", city)
         .gte("games.starts_at", new Date().toISOString())
         .order("name")
         .order("starts_at", { referencedTable: "games" });
+
+    if (cleanCity) {
+        query = query.eq("city", cleanCity);
+    }
+
+    const { data, error } = await query;
 
     if (error) console.log("Kunde inte hämta platser:", error);
     return (data ?? []) as unknown as Venue[];

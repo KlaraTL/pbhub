@@ -17,6 +17,8 @@ import type { Venue } from "../types/venue.types";
 
 type Tab = "venues" | "games" | "players" | "coaches";
 
+const ALL_CITIES = "";
+
 // Flikarna, med färgen på pricken
 const TABS: { value: Tab; label: string; dot: string }[] = [
     { value: "venues", label: "Banor", dot: "#8AB0E3" },
@@ -34,21 +36,25 @@ const ExplorePage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
 
-    // Flik, ort och sökord läses direkt från URL:en (med fallback)
+    // Flik, ort och sökord läses direkt från URL:en ("Alla orter" = tom sträng som default)
     const rawTab = searchParams.get("tab");
     const tab: Tab = isValidTab(rawTab) ? rawTab : "venues";
-    const city = searchParams.get("city")?.trim() || profile?.city || "Malmö";
+    const city = searchParams.get("city")?.trim() || ALL_CITIES;
+    const isAllCities = city === ALL_CITIES;
     const urlQuery = searchParams.get("q") ?? "";
 
     const [cities, setCities] = useState<string[]>([]);
     const [draftQuery, setDraftQuery] = useState<string | null>(null);
     const [manualTabForQuery, setManualTabForQuery] = useState<string | null>(null);
     const search = draftQuery ?? urlQuery;
-    const q = search.trim().toLowerCase();
+    const trimmedSearch = search.trim();
+    const q = trimmedSearch.toLowerCase();
     const isSearching = q.length > 0;
 
-    // Se till att aktiv ort alltid finns med i dropdownen
-    const cityOptions = Array.from(new Set([...cities, city]));
+    // Se till att aktiv ort (om vald) finns med i dropdownen utan dubbletter
+    const cityOptions = Array.from(new Set([...cities, ...(city ? [city] : [])].map((c) => c.trim()).filter(Boolean))).sort((a, b) =>
+        a.localeCompare(b, "sv"),
+    );
 
     // Hämta orter i bokstavsordning
     useEffect(() => {
@@ -59,7 +65,8 @@ const ExplorePage = () => {
             .order("name")
             .then(({ data }) => {
                 if (!cancelled && data) {
-                    setCities(data.map((c) => c.name));
+                    const cleaned = Array.from(new Set(data.map((c) => c.name.trim()).filter(Boolean)));
+                    setCities(cleaned);
                 }
             });
         return () => {
@@ -75,8 +82,9 @@ const ExplorePage = () => {
             params.set("tab", nextTab);
         }
 
-        if (nextCity) {
-            params.set("city", nextCity);
+        const cleanCity = nextCity.trim();
+        if (cleanCity) {
+            params.set("city", cleanCity);
         } else {
             params.delete("city");
         }
@@ -102,7 +110,7 @@ const ExplorePage = () => {
         }
     };
 
-    // Data per flik. Vi sparar vilken ort den hämtades för, så att vi vet när den laddas.
+    // Data per flik. Vi sparar vilken ort den hämtades för ("" = alla orter).
     const [venueResult, setVenueResult] = useState<{ city: string; data: Venue[] } | null>(null);
     const [gameResult, setGameResult] = useState<{ city: string; data: Game[] } | null>(null);
     const [playerResult, setPlayerResult] = useState<{ city: string; data: Profile[] } | null>(null);
@@ -113,21 +121,25 @@ const ExplorePage = () => {
     const [allGames, setAllGames] = useState<Game[] | null>(null);
     const [allPlayers, setAllPlayers] = useState<Profile[] | null>(null);
 
-    // Hämta platser, spel, spelare och coacher i närheten när orten ändras
+    // Hämta platser, spel, spelare och coacher för vald ort eller alla orter
     useEffect(() => {
         let cancelled = false;
 
         getVenuesInCity(city).then((data) => {
             if (!cancelled) setVenueResult({ city, data: (Array.isArray(data) ? data : []) as Venue[] });
         });
+
         getGames(city).then((data) => {
             if (!cancelled) setGameResult({ city, data: (Array.isArray(data) ? data : []) as Game[] });
         });
+
         getCoachesInCity(city).then((data) => {
             if (!cancelled) setCoachResult({ city, data: (Array.isArray(data) ? data : []) as Coach[] });
         });
+
         if (currentUser) {
-            getPlayersInCity(city).then((data) => {
+            const playersPromise = isAllCities ? getAllPlayers() : getPlayersInCity(city);
+            playersPromise.then((data) => {
                 if (!cancelled) setPlayerResult({ city, data: (Array.isArray(data) ? data : []) as Profile[] });
             });
         }
@@ -135,14 +147,14 @@ const ExplorePage = () => {
         return () => {
             cancelled = true;
         };
-    }, [city, currentUser]);
+    }, [city, isAllCities, currentUser]);
 
     // Global sökning på banor, spel och spelare när man skriver ett sökord
     useEffect(() => {
         if (!isSearching) return;
         let cancelled = false;
 
-        searchVenues(search).then((data) => {
+        searchVenues(trimmedSearch).then((data) => {
             if (!cancelled) setAllVenues(Array.isArray(data) ? data : []);
         });
 
@@ -161,23 +173,27 @@ const ExplorePage = () => {
         return () => {
             cancelled = true;
         };
-    }, [isSearching, search, allGames, allPlayers, currentUser]);
+    }, [isSearching, trimmedSearch, allGames, allPlayers, currentUser]);
 
     // Sökningen gäller den flik man står på
     const match = (...texts: (string | null | undefined)[]) => !q || texts.some((t) => (t ?? "").toLowerCase().includes(q));
 
     const sourceVenues = isSearching && allVenues !== null ? allVenues : (venueResult?.data ?? []);
-    const venues = sourceVenues.filter((v) => match(v.name, v.area, v.city));
+    const venues = sourceVenues.filter((v) => match(v.name, v.area, v.city, v.address));
 
     const sourceGames = isSearching && allGames !== null ? allGames : (gameResult?.data ?? []);
     const games = sourceGames.filter((g) => match(g.venues?.name, g.venues?.area, g.venues?.city));
 
     const coaches = (coachResult?.data ?? []).filter((c) => {
-        const venueTexts = c.coach_venues.flatMap((cv) => [cv.venues?.name, cv.venues?.city]);
+        const venueTexts = c.coach_venues.flatMap((cv) => [
+            cv.venues?.name,
+            cv.venues?.city,
+            (cv.venues as { area?: string | null } | null | undefined)?.area,
+        ]);
         return match(c.name, ...venueTexts);
     });
 
-    // Spelare visas som standard i närheten (city), men söker i hela landet när man skriver ett sökord
+    // Spelare visas i vald ort (eller alla orter om ingen ort är vald), och globalt vid sökning
     const sourcePlayers = isSearching && allPlayers !== null ? allPlayers : (playerResult?.data ?? []);
     const players = sourcePlayers
         .filter((p) => p.id !== currentUser?.id && match(p.first_name, p.last_name, p.city))
@@ -234,14 +250,18 @@ const ExplorePage = () => {
                 ? !!currentUser && (isSearching ? allPlayers === null : playerResult?.city !== city)
                 : coachResult?.city !== city;
 
-    const locationLabel = isSearching ? `sökningen "${search.trim()}"` : city;
+    const headingText = isSearching ? `Sökresultat för "${trimmedSearch}"` : isAllCities ? "Hitta i hela landet" : `Hitta i ${city}`;
 
-    // Texten med antal, t.ex. "5 banor i Malmö"
+    const locationLabel = isSearching ? `sökningen "${trimmedSearch}"` : isAllCities ? "hela landet" : city;
+
+    // Texten med antal, t.ex. "5 banor i hela landet" eller "5 banor i Malmö"
     const countText = {
         venues: `${venues.length} ${venues.length === 1 ? "bana" : "banor"} i ${locationLabel}`,
         games: `${games.length} kommande spel i ${locationLabel}`,
         players: `${players.length} spelare i ${locationLabel}`,
-        coaches: `${coaches.length} ${coaches.length === 1 ? "coach" : "coacher"} i ${isSearching ? `${city} (${search.trim()})` : city}`,
+        coaches: `${coaches.length} ${coaches.length === 1 ? "coach" : "coacher"} i ${
+            isSearching ? `${isAllCities ? "hela landet" : city} (${trimmedSearch})` : isAllCities ? "hela landet" : city
+        }`,
     }[activeTab];
 
     const fullName = (p: Profile) => `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim();
@@ -260,8 +280,12 @@ const ExplorePage = () => {
         <div className="-mx-4 -mt-6 min-h-screen bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:-mx-6 lg:-mx-8">
             <div className="mx-auto max-w-4xl">
                 {/* Rubrik */}
-                <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Hitta i {city}</h1>
-                <p className="mt-3 text-lg text-[#A3AEC4]">Banor, spel, spelare och coacher i närheten, samlat på ett ställe.</p>
+                <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{headingText}</h1>
+                <p className="mt-3 text-lg text-[#A3AEC4]">
+                    {isSearching
+                        ? "Visar träffar i hela landet för din sökning."
+                        : "Banor, spel, spelare och coacher i närheten, samlat på ett ställe."}
+                </p>
 
                 {/* Ort + Sökbar – samma stil som på startsidan */}
                 <form onSubmit={handleSearchSubmit} className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -273,6 +297,7 @@ const ExplorePage = () => {
                                 onChange={(e) => handleCityChange(e.target.value)}
                                 className="h-14 w-full cursor-pointer appearance-none rounded-2xl bg-white pl-4 pr-10 text-base font-bold text-navy shadow-sm outline-none ring-1 ring-black/5 focus:ring-4 focus:ring-[#8AB0E3]/40"
                             >
+                                <option value={ALL_CITIES}>Alla orter</option>
                                 {cityOptions.map((cityName) => (
                                     <option key={cityName} value={cityName}>
                                         {cityName}

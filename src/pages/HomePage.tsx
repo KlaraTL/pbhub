@@ -31,7 +31,7 @@ export const HomePage = () => {
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
     // Använd manuellt vald ort, annars profilens ort, annars "Malmö"
-    const city = selectedCity ?? profile?.city ?? "Malmö";
+    const city = selectedCity ?? profile?.city ?? "Alla Orter";
     const level = selectedLevel ?? profile?.level ?? "all";
 
     // Se till att aktiv ort alltid finns med i dropdownen
@@ -108,78 +108,83 @@ export const HomePage = () => {
                     </p>
 
                     {/* Ort + Sökfält (skickar vidare till /utforska) */}
-                   <form
-    onSubmit={(e) => {
-        e.preventDefault();
-        const params = new URLSearchParams({ city });
-        if (searchQuery.trim()) params.set("q", searchQuery.trim());
-        navigate(`/utforska?${params.toString()}`);
-    }}
-    className="mt-6 flex w-full max-w-2xl flex-col gap-3 sm:mt-8 sm:flex-row sm:items-end"
->
-    <label className="flex w-full flex-col items-start gap-1.5 text-left sm:w-auto">
-        <span className="text-xs font-bold uppercase tracking-wider text-white/80">Ort</span>
-        <div className="relative w-full sm:w-44">
-            <select
-                value={city}
-                onChange={(e) => setSelectedCity(e.target.value)}
-                className="h-12 w-full cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 text-base font-bold text-navy shadow-sm outline-none ring-1 ring-black/5 focus:ring-4 focus:ring-[#8AB0E3]/40"
-            >
-                {cityOptions.map((cityName) => (
-                    <option key={cityName} value={cityName}>
-                        {cityName}
-                    </option>
-                ))}
-            </select>
-            <svg
-                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-            >
-                <path d="M6 8l4 4 4-4" />
-            </svg>
-        </div>
-    </label>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            const params = new URLSearchParams();
+                            const trimmed = searchQuery.trim();
+                            if (trimmed) {
+                                params.set("q", trimmed);
+                            } else if (selectedCity) {
+                                params.set("city", selectedCity);
+                            }
+                            const queryString = params.toString();
+                            navigate(queryString ? `/utforska?${queryString}` : "/utforska");
+                        }}
+                        className="mt-6 flex w-full max-w-2xl flex-col gap-3 sm:mt-8 sm:flex-row sm:items-end"
+                    >
+                        <label className="flex w-full flex-col items-start gap-1.5 text-left sm:w-auto">
+                            <span className="text-xs font-bold uppercase tracking-wider text-white/80">Ort</span>
+                            <div className="relative w-full sm:w-44">
+                                <select
+                                    value={city}
+                                    onChange={(e) => setSelectedCity(e.target.value)}
+                                    className="h-12 w-full cursor-pointer appearance-none rounded-xl bg-white pl-4 pr-10 text-base font-bold text-navy shadow-sm outline-none ring-1 ring-black/5 focus:ring-4 focus:ring-[#8AB0E3]/40"
+                                >
+                                    {cityOptions.map((cityName) => (
+                                        <option key={cityName} value={cityName}>
+                                            {cityName}
+                                        </option>
+                                    ))}
+                                </select>
+                                <svg
+                                    className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy"
+                                    viewBox="0 0 20 20"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M6 8l4 4 4-4" />
+                                </svg>
+                            </div>
+                        </label>
 
-    <div className="flex w-full flex-1 flex-col items-start gap-1.5 text-left">
-        <span className="hidden text-xs font-bold uppercase tracking-wider text-white/80 sm:inline">Sök</span>
-        <div className="flex h-12 w-full items-center rounded-xl bg-white p-1 pl-4 text-navy shadow-sm ring-1 ring-black/5 focus-within:ring-4 focus-within:ring-[#8AB0E3]/40">
-            <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Sök spel eller bana …"
-                aria-label="Sök spel eller bana"
-                className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-navy placeholder:text-navy/50 outline-none"
-            />
-            <button
-                type="submit"
-                aria-label="Sök"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2B5EA7] text-white transition hover:bg-[#224C88]"
-            >
-                <svg
-                    className="h-5 w-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                >
-                    <circle cx="11" cy="11" r="7" />
-                    <path d="M21 21l-4.35-4.35" />
-                </svg>
-            </button>
-        </div>
-    </div>
-</form>
-
+                        <div className="flex w-full flex-1 flex-col items-start gap-1.5 text-left">
+                            <span className="hidden text-xs font-bold uppercase tracking-wider text-white/80 sm:inline">Sök</span>
+                            <div className="flex h-12 w-full items-center rounded-xl bg-white p-1 pl-4 text-navy shadow-sm ring-1 ring-black/5 focus-within:ring-4 focus-within:ring-[#8AB0E3]/40">
+                                <input
+                                    type="search"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Sök spel eller bana …"
+                                    aria-label="Sök spel eller bana"
+                                    className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-navy placeholder:text-navy/50 outline-none"
+                                />
+                                <button
+                                    type="submit"
+                                    aria-label="Sök"
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2B5EA7] text-white transition hover:bg-[#224C88]"
+                                >
+                                    <svg
+                                        className="h-5 w-5"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.4"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="11" cy="11" r="7" />
+                                        <path d="M21 21l-4.35-4.35" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </form>
                     <Link to="/skapa-spel" className="mt-5 font-bold text-white underline decoration-ball decoration-2 underline-offset-4 sm:mt-6">
                         eller skapa ett eget spel →
                     </Link>
