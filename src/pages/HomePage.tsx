@@ -159,7 +159,7 @@ export const HomePage = () => {
                                     type="search"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Sök spel eller bana …"
+                                    placeholder="Sök spel, spelare eller bana …"
                                     aria-label="Sök spel eller bana"
                                     className="h-full min-w-0 flex-1 bg-transparent text-base font-medium text-navy placeholder:text-navy/50 outline-none"
                                 />
