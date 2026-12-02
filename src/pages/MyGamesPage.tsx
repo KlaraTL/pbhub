@@ -74,46 +74,57 @@ const MyGamesPage = () => {
     ];
 
     return (
-        <div className="-mx-4 -mt-6 min-h-screen bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:-mx-6 lg:-mx-8">
+        <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] px-4 pb-16 pt-8 text-white sm:px-6 sm:pt-10 lg:px-8">
             <div className="mx-auto max-w-6xl">
-                <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Mina spel</h1>
-                <p className="mt-3 text-lg text-[#A3AEC4]">Spelen du har gått med i och spelen du arrangerar.</p>
+                <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">Mina spel</h1>
+                <p className="mt-2.5 text-base text-[#A3AEC4] sm:mt-3 sm:text-lg">Spelen du har gått med i och spelen du arrangerar.</p>
 
                 {/* Flikar */}
-                <div className="mt-8 flex flex-wrap gap-3" role="tablist">
-                    {tabs.map((t) => (
-                        <button
-                            key={t.value}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === t.value}
-                            onClick={() => setTab(t.value)}
-                            className={
-                                "inline-flex h-12 items-center gap-2 rounded-xl border px-6 font-bold transition " +
-                                (tab === t.value ? "border-ball bg-ball text-navy" : "border-[#2A3655] text-white hover:border-[#A3AEC4]")
-                            }
-                        >
-                            {t.label}
-                            <span className={"rounded-lg px-2 text-sm " + (tab === t.value ? "bg-navy/15" : "bg-white/10")}>{t.count}</span>
-                        </button>
-                    ))}
+                <div className="mt-6 flex flex-wrap gap-2.5 sm:mt-8 sm:gap-3" role="tablist">
+                    {tabs.map((t) => {
+                        const active = tab === t.value;
+                        return (
+                            <button
+                                key={t.value}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                onClick={() => setTab(t.value)}
+                                className={
+                                    "inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold transition sm:h-12 sm:flex-initial sm:px-6 sm:text-base " +
+                                    (active ? "border-ball bg-ball text-navy" : "border-[#2A3655] bg-[#172241]/60 text-white hover:border-[#A3AEC4]")
+                                }
+                            >
+                                <span className="truncate">{t.label}</span>
+                                <span className={"shrink-0 rounded-lg px-2 py-0.5 text-xs sm:text-sm " + (active ? "bg-navy/15" : "bg-white/10")}>
+                                    {t.count}
+                                </span>
+                            </button>
+                        );
+                    })}
                 </div>
 
                 {actionError && <p className="mt-6 font-semibold text-red-300">{actionError}</p>}
 
                 {/* Spelen */}
-                <div className="mt-8">
+                <div className="mt-6 sm:mt-8">
                     {isLoading ? (
                         <p className="py-10 text-center font-semibold text-[#A3AEC4]">Hämtar dina spel …</p>
                     ) : shown.length === 0 ? (
-                        <div className="rounded-3xl border-2 border-dashed border-[#2A3655] p-10 text-center">
+                        <div className="rounded-2xl border-2 border-dashed border-[#2A3655] bg-[#172241]/40 px-6 py-10 text-center sm:rounded-3xl sm:p-10">
                             <p className="text-xl font-bold">{tab === "past" ? "Inga tidigare spel än" : "Inga kommande spel"}</p>
-                            <p className="mt-2 text-[#A3AEC4]">Hitta ett spel att gå med i, eller skapa ett eget.</p>
-                            <div className="mt-6 flex flex-wrap justify-center gap-3">
-                                <Link to="/" className="inline-flex h-12 items-center rounded-2xl  bg-ball px-6 font-bold text-navy">
+                            <p className="mt-2 text-sm text-[#A3AEC4] sm:text-base">Hitta ett spel att gå med i, eller skapa ett eget.</p>
+                            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                                <Link
+                                    to="/"
+                                    className="inline-flex h-12 items-center justify-center rounded-xl bg-ball px-6 font-bold text-navy sm:rounded-2xl"
+                                >
                                     Hitta spel
                                 </Link>
-                                <Link to="/skapa-spel" className="inline-flex h-12 items-center rounded-2xl border border-[#2A3655] px-6 font-bold">
+                                <Link
+                                    to="/skapa-spel"
+                                    className="inline-flex h-12 items-center justify-center rounded-xl border border-[#2A3655] px-6 font-bold sm:rounded-2xl"
+                                >
                                     Skapa spel
                                 </Link>
                             </div>

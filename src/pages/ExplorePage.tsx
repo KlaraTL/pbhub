@@ -18,6 +18,7 @@ import type { Venue } from "../types/venue.types";
 type Tab = "venues" | "games" | "players" | "coaches";
 
 const ALL_CITIES = "";
+const PAGE_SIZE = 10;
 
 // Flikarna, med färgen på pricken
 const TABS: { value: Tab; label: string; dot: string }[] = [
@@ -50,6 +51,23 @@ const ExplorePage = () => {
     const trimmedSearch = search.trim();
     const q = trimmedSearch.toLowerCase();
     const isSearching = q.length > 0;
+
+    // Vi kopplar extra visade rader till aktuell ort, flik och sökord så det automatiskt nollställs vid ändring
+    const filterKey = `${city}|${tab}|${q}`;
+    const [extraCountsState, setExtraCountsState] = useState<{ key: string; counts: Record<Tab, number> }>({
+        key: filterKey,
+        counts: { venues: 0, games: 0, players: 0, coaches: 0 },
+    });
+
+    const extraCounts: Record<Tab, number> =
+        extraCountsState.key === filterKey ? extraCountsState.counts : { venues: 0, games: 0, players: 0, coaches: 0 };
+
+    const visibleCounts: Record<Tab, number> = {
+        venues: PAGE_SIZE + extraCounts.venues,
+        games: PAGE_SIZE + extraCounts.games,
+        players: PAGE_SIZE + extraCounts.players,
+        coaches: PAGE_SIZE + extraCounts.coaches,
+    };
 
     // Se till att aktiv ort (om vald) finns med i dropdownen utan dubbletter
     const cityOptions = Array.from(new Set([...cities, ...(city ? [city] : [])].map((c) => c.trim()).filter(Boolean))).sort((a, b) =>
@@ -219,6 +237,39 @@ const ExplorePage = () => {
             ? ((["players", "games", "coaches", "venues"] as Tab[]).find((t) => counts[t] > 0) ?? tab)
             : tab;
 
+    const showMore = (targetTab: Tab) => {
+        setExtraCountsState((prev) => {
+            const current = prev.key === filterKey ? prev.counts : { venues: 0, games: 0, players: 0, coaches: 0 };
+            return {
+                key: filterKey,
+                counts: {
+                    ...current,
+                    [targetTab]: current[targetTab] + PAGE_SIZE,
+                },
+            };
+        });
+    };
+
+    const renderShowMoreButton = (targetTab: Tab, totalCount: number) => {
+        const remaining = totalCount - visibleCounts[targetTab];
+        if (remaining <= 0) return null;
+
+        return (
+            <button
+                type="button"
+                onClick={() => showMore(targetTab)}
+                className="mt-4 h-12 rounded-xl border border-[#2A3655] bg-[#172241] px-6 font-bold text-white transition hover:border-[#8AB0E3]"
+            >
+                Visa fler ({remaining} kvar)
+            </button>
+        );
+    };
+
+    const visibleVenues = venues.slice(0, visibleCounts.venues);
+    const visibleGames = games.slice(0, visibleCounts.games);
+    const visiblePlayers = players.slice(0, visibleCounts.players);
+    const visibleCoaches = coaches.slice(0, visibleCounts.coaches);
+
     const handleTabChange = (nextTab: Tab) => {
         setManualTabForQuery(isSearching ? q : null);
         updateParams(nextTab, search);
@@ -277,7 +328,7 @@ const ExplorePage = () => {
             .toUpperCase();
 
     return (
-        <div className="-mx-4 -mt-6 min-h-screen bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:-mx-6 lg:-mx-8">
+        <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:px-6 lg:px-8">
             <div className="mx-auto max-w-4xl">
                 {/* Rubrik */}
                 <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">{headingText}</h1>
@@ -393,9 +444,10 @@ const ExplorePage = () => {
                     {activeTab === "venues" && !isLoading && (
                         <div className="flex flex-col gap-4">
                             {venues.length === 0 && <Empty title="Inga banor hittades" text="Prova ett annat sökord eller byt ort." />}
-                            {venues.map((venue) => (
+                            {visibleVenues.map((venue) => (
                                 <VenueCard key={venue.id} venue={venue} />
                             ))}
+                            <div className="flex justify-center">{renderShowMoreButton("venues", venues.length)}</div>
                         </div>
                     )}
 
@@ -405,11 +457,14 @@ const ExplorePage = () => {
                             {games.length === 0 ? (
                                 <Empty title="Inga kommande spel" text="Bli först med att skapa ett spel här." />
                             ) : (
-                                <div className="grid gap-5 sm:grid-cols-2">
-                                    {games.map((game) => (
-                                        <GameCard key={game.id} game={game} />
-                                    ))}
-                                </div>
+                                <>
+                                    <div className="grid gap-5 sm:grid-cols-2">
+                                        {visibleGames.map((game) => (
+                                            <GameCard key={game.id} game={game} />
+                                        ))}
+                                    </div>
+                                    <div className="flex justify-center">{renderShowMoreButton("games", games.length)}</div>
+                                </>
                             )}
                         </>
                     )}
@@ -426,32 +481,38 @@ const ExplorePage = () => {
                             ) : isLoading ? null : players.length === 0 ? (
                                 <Empty title="Inga andra spelare här än" text="Prova ett annat sökord eller byt ort." />
                             ) : (
-                                <ul className="flex flex-col gap-3">
-                                    {players.map((p) => {
-                                        const displayName = fullName(p);
-                                        return (
-                                            <li key={p.id} className="flex items-center gap-4 rounded-2xl border border-[#2A3655] bg-[#172241] p-4">
-                                                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#2A3655] text-lg font-extrabold text-[#8AB0E3]">
-                                                    {initials(displayName)}
-                                                </span>
-                                                <div className="flex-1">
-                                                    <p className="text-lg font-bold">{displayName}</p>
-                                                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                                                        <LevelBadge level={p.level} />
-                                                        <span className="text-sm text-[#A3AEC4]">{p.city}</span>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleWrite(p.id)}
-                                                    className="h-11 rounded-xl border border-[#2A3655] px-4 font-bold text-white hover:border-[#A3AEC4]"
+                                <>
+                                    <ul className="flex flex-col gap-3">
+                                        {visiblePlayers.map((p) => {
+                                            const displayName = fullName(p);
+                                            return (
+                                                <li
+                                                    key={p.id}
+                                                    className="flex items-center gap-4 rounded-2xl border border-[#2A3655] bg-[#172241] p-4"
                                                 >
-                                                    Skriv
-                                                </button>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
+                                                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#2A3655] text-lg font-extrabold text-[#8AB0E3]">
+                                                        {initials(displayName)}
+                                                    </span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="truncate text-lg font-bold">{displayName}</p>
+                                                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                                                            <LevelBadge level={p.level} />
+                                                            <span className="text-sm text-[#A3AEC4]">{p.city}</span>
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleWrite(p.id)}
+                                                        className="h-11 shrink-0 rounded-xl border border-[#2A3655] px-4 font-bold text-white hover:border-[#A3AEC4]"
+                                                    >
+                                                        Skriv
+                                                    </button>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                    <div className="flex justify-center">{renderShowMoreButton("players", players.length)}</div>
+                                </>
                             )}
                         </>
                     )}
@@ -460,9 +521,10 @@ const ExplorePage = () => {
                     {activeTab === "coaches" && !isLoading && (
                         <div className="flex flex-col gap-4">
                             {coaches.length === 0 && <Empty title="Inga coacher här än" text="Prova ett annat sökord eller byt ort." />}
-                            {coaches.map((coach) => (
+                            {visibleCoaches.map((coach) => (
                                 <CoachCard key={coach.id} coach={coach} />
                             ))}
+                            <div className="flex justify-center">{renderShowMoreButton("coaches", coaches.length)}</div>
                         </div>
                     )}
                 </div>
