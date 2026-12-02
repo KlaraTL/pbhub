@@ -97,7 +97,7 @@ export const Navigation = () => {
                                 aria-label="Din profil"
                                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-bold text-navy"
                             >
-                                {profile.first_name?.charAt(0).toUpperCase() || "?"}
+                                {profile.username?.charAt(0).toUpperCase() || "?"}
                             </Link>
                         </>
                     ) : (

@@ -28,12 +28,12 @@ const AuthContextProvider = ({ children }: PropsWithChildren) => {
         return supabase.auth.signOut();
     };
 
-    const signup = (email: string, password: string, firstName: string, city: string, level: string) => {
+    const signup = (email: string, password: string, username: string, city: string, level: string) => {
         return supabase.auth.signUp({
             email,
             password,
             options: {
-                data: { first_name: firstName, city: city, level: level },
+                data: { username, city, level },
             },
         });
     };

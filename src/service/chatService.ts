@@ -1,7 +1,6 @@
 import { supabase } from "../lib/supabaseClient";
 import type { ConversationItem, Message } from "../types/chat.types";
 
-
 // Hittar eller skapar en konversation med en annan spelare. Returnerar dess id.
 export const startConversation = async (otherUserId: string) => {
   const { data, error } = await supabase.rpc("get_conversation", { p_other: otherUserId });
@@ -9,30 +8,26 @@ export const startConversation = async (otherUserId: string) => {
   return data as string | null;
 };
 
-
 // Alla mina konversationer, med den andra personen, senaste meddelandet och antal olästa
 export const getConversations = async (myId: string) => {
   const { data, error } = await supabase
     .from("conversations")
     .select(`
       id,
-      a:profiles!conversations_user_a_fkey ( id, first_name ),
-      b:profiles!conversations_user_b_fkey ( id, first_name ),
+      a:profiles!conversations_user_a_fkey ( id, username ),
+      b:profiles!conversations_user_b_fkey ( id, username ),
       messages ( id, conversation_id, sender_id, body, created_at, read_at )
     `)
     .order("created_at", { referencedTable: "messages", ascending: false });
 
-
   if (error) console.log("Kunde inte hämta konversationer:", error);
-
 
   type Row = {
     id: string;
-    a: { id: string; first_name: string };
-    b: { id: string; first_name: string };
+    a: { id: string; username: string };
+    b: { id: string; username: string };
     messages: Message[];
   };
-
 
   const items: ConversationItem[] = ((data ?? []) as unknown as Row[]).map((row) => ({
     id: row.id,
@@ -40,7 +35,6 @@ export const getConversations = async (myId: string) => {
     lastMessage: row.messages[0] ?? null,
     unread: row.messages.filter((m) => m.sender_id !== myId && !m.read_at).length,
   }));
-
 
   // Senaste konversationen först
   return items.sort(
@@ -50,7 +44,6 @@ export const getConversations = async (myId: string) => {
   );
 };
 
-
 // Alla meddelanden i en konversation, äldst först
 export const getMessages = async (conversationId: string) => {
   const { data, error } = await supabase
@@ -59,11 +52,9 @@ export const getMessages = async (conversationId: string) => {
     .eq("conversation_id", conversationId)
     .order("created_at");
 
-
   if (error) console.log("Kunde inte hämta meddelanden:", error);
   return (data ?? []) as Message[];
 };
-
 
 // Skickar ett meddelande och returnerar det
 export const sendMessage = async (conversationId: string, senderId: string, body: string) => {
@@ -75,7 +66,6 @@ export const sendMessage = async (conversationId: string, senderId: string, body
   return { message: data as Message | null, error };
 };
 
-
 // Markerar den andras meddelanden i en konversation som lästa
 export const markAsRead = async (conversationId: string, myId: string) => {
   await supabase
@@ -85,7 +75,6 @@ export const markAsRead = async (conversationId: string, myId: string) => {
     .neq("sender_id", myId)
     .is("read_at", null);
 };
-
 
 // Antal olästa meddelanden totalt, till den röda siffran i menyn
 export const getUnreadCount = async (myId: string) => {

@@ -41,8 +41,8 @@ export const getGame = async (id: string) => {
             `
       id, venue_id, starts_at, ends_at, level, form, max_players, about, organizer_id, organizer_name,
       venues ( name, area, city, type, price, image_url ),
-      profiles!games_organizer_id_fkey ( first_name ),
-      game_participants ( user_id, profiles ( first_name, level ) )
+      profiles!games_organizer_id_fkey ( username ),
+      game_participants ( user_id, profiles ( username, level ) )
     `,
         )
         .eq("id", id)
@@ -154,14 +154,14 @@ export const getMyGames = async (userId: string) => {
 
 // Hämtar spelarna i en ort. Bara inloggade får läsa profiler, enligt regeln i databasen.
 export const getPlayersInCity = async (city: string) => {
-    const { data, error } = await supabase.from("profiles").select("id, first_name, level, city, role").eq("city", city).order("first_name");
+    const { data, error } = await supabase.from("profiles").select("id, username, level, city, role").eq("city", city).order("username");
 
     if (error) console.log("Kunde inte hämta spelare:", error);
     return (data ?? []) as Profile[];
 };
 
 export const getAllPlayers = async () => {
-    const { data, error } = await supabase.from("profiles").select("*").order("first_name");
+    const { data, error } = await supabase.from("profiles").select("*").order("username");
 
     if (error) console.log("Kunde inte hämta alla spelare:", error);
     return (data ?? []) as Profile[];

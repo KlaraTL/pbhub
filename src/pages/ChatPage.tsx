@@ -153,10 +153,10 @@ const ChatPage = () => {
                                     }
                                 >
                                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2A3655] font-bold text-[#8AB0E3]">
-                                        {initials(c.other.first_name)}
+                                        {initials(c.other.username)}
                                     </span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block truncate font-bold">{c.other.first_name}</span>
+                                        <span className="block truncate font-bold">{c.other.username}</span>
                                         <span className="block truncate text-sm text-[#A3AEC4]">
                                             {c.lastMessage
                                                 ? (c.lastMessage.sender_id === myId ? "Du: " : "") + c.lastMessage.body
@@ -188,9 +188,9 @@ const ChatPage = () => {
                                     ←
                                 </Link>
                                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2A3655] font-bold text-[#8AB0E3]">
-                                    {active ? initials(active.other.first_name) : ""}
+                                    {active ? initials(active.other.username) : ""}
                                 </span>
-                                <span className="truncate font-bold">{active?.other.first_name ?? ""}</span>
+                                <span className="truncate font-bold">{active?.other.username ?? ""}</span>
                             </header>
 
                             {/* Meddelandena */}

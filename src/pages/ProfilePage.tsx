@@ -22,7 +22,7 @@ const ProfilePage = () => {
     } = useForm<UpdateProfileFormData>({
         values: profile
             ? {
-                  firstName: profile.first_name ?? "",
+                  username: profile.username ?? "",
                   city: profile.city ?? "",
                   level: profile.level ?? "nyb",
                   password: "",
@@ -61,7 +61,7 @@ const ProfilePage = () => {
         const { error: profileError } = await supabase
             .from("profiles")
             .update({
-                first_name: (formData.firstName ?? "").trim(),
+                username: (formData.username ?? "").trim(),
                 city,
                 level: formData.level,
             })
@@ -106,6 +106,8 @@ const ProfilePage = () => {
         return <p className="py-20 text-center font-semibold">Laddar profil …</p>;
     }
 
+    const displayUsername = profile.username?.trim() || "Spelare";
+
     return (
         <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] pb-16">
             {/* LAGER 1: headern med banan */}
@@ -115,10 +117,10 @@ const ProfilePage = () => {
                 {/* LAGER 2: initial, namn och etiketter ovanpå headern */}
                 <div className="relative mx-auto flex max-w-6xl items-center gap-6 px-4 pb-32 pt-10 sm:px-8">
                     <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-ball text-4xl font-extrabold text-navy ring-8 ring-white/15 sm:h-32 sm:w-32 sm:text-5xl">
-                        {profile.first_name.charAt(0).toUpperCase()}
+                        {displayUsername.charAt(0).toUpperCase()}
                     </span>
                     <div className="min-w-0">
-                        <h1 className="truncate text-4xl font-extrabold tracking-tight text-white sm:text-6xl">{profile.first_name}</h1>
+                        <h1 className="truncate text-4xl font-extrabold tracking-tight text-white sm:text-6xl">{displayUsername}</h1>
                         <div className="mt-3 flex flex-wrap gap-2">
                             <span className="rounded-full bg-white/15 px-4 py-1.5 font-bold text-white">{profile.city}</span>
                             <span className="rounded-full bg-ball px-4 py-1.5 font-bold text-navy">
@@ -137,15 +139,15 @@ const ProfilePage = () => {
 
                     <form onSubmit={handleSubmit(onUpdate)} className="flex flex-col gap-6" noValidate>
                         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                            {/* RAD 1: Förnamn + E-post (från currentUser, ändras ej i updateProfile) */}
+                            {/* RAD 1: Användarnamn + E-post (från currentUser, ändras ej i updateProfile) */}
                             <label className={`${labelClass} min-w-0`}>
-                                <span>Förnamn</span>
+                                <span>Användarnamn</span>
                                 <input
                                     type="text"
-                                    className={inputClass(!!errors.firstName)}
-                                    {...register("firstName", { required: "Skriv ditt förnamn" })}
+                                    className={inputClass(!!errors.username)}
+                                    {...register("username", { required: "Skriv ditt användarnamn" })}
                                 />
-                                {errors.firstName && <span className="text-xs font-medium text-red-300">{errors.firstName.message}</span>}
+                                {errors.username && <span className="text-xs font-medium text-red-300">{errors.username.message}</span>}
                             </label>
 
                             <label className={`${labelClass} min-w-0`}>

@@ -73,7 +73,7 @@ const GamePage = () => {
     const taken = players.length;
     const free = Math.max(0, game.max_players - taken);
     const minutes = Math.round((new Date(game.ends_at).getTime() - new Date(game.starts_at).getTime()) / 60000);
-    const organizer = game.organizer_name || game.profiles?.first_name || "Okänd";
+    const organizer = game.organizer_name || game.profiles?.username || "Okänd";
 
     const isJoined = !!currentUser && players.some((p) => p.user_id === currentUser.id);
     const isOrganizer = !!currentUser && game.organizer_id === currentUser.id;
@@ -248,7 +248,7 @@ const GamePage = () => {
                     {currentUser ? (
                         <ul className="mt-6 flex flex-col gap-4">
                             {players.map((p) => {
-                                const name = p.profiles?.first_name ?? "Spelare";
+                                const name = p.profiles?.username ?? "Spelare";
                                 const isOrg = p.user_id === game.organizer_id;
                                 const isMe = p.user_id === currentUser.id;
                                 return (

@@ -6,7 +6,7 @@ export type LoginFormData = {
 };
 
 export type SignupFormData = {
-    firstName: string;
+    username: string;
     email: string;
     password: string;
     confirmPassword: string;
@@ -15,7 +15,7 @@ export type SignupFormData = {
 };
 
 export type UpdateProfileFormData = {
-    firstName?: string;
+    username?: string;
     city?: string;
     level?: "nyb" | "med" | "avc";
     password: string;
@@ -24,8 +24,8 @@ export type UpdateProfileFormData = {
 
 export interface CreateGameFormData {
     venueId: string;
-    customVenueName?: string; 
-    customCity?: string; 
+    customVenueName?: string;
+    customCity?: string;
     date: string;
     startTime: string;
     endTime: string;
@@ -36,7 +36,7 @@ export interface CreateGameFormData {
     organizerName: string;
 }
 
- export type EditForm = {
+export type EditForm = {
     form: "Dubbel" | "Singel";
     venueId: string;
     customVenueName: string;

@@ -30,7 +30,7 @@ export const HomePage = () => {
     const [day, setDay] = useState("all");
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
-    // Använd manuellt vald ort, annars profilens ort, annars "Malmö"
+    // Använd manuellt vald ort, annars profilens ort, annars "Alla Orter"
     const city = selectedCity ?? profile?.city ?? "Alla Orter";
     const level = selectedLevel ?? profile?.level ?? "all";
 
@@ -100,7 +100,7 @@ export const HomePage = () => {
                 <HeroBackground />
 
                 <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 pb-14 pt-10 text-center sm:py-28">
-                    {profile && <p className="mb-2 text-sm font-semibold text-white/80 sm:mb-3 sm:text-base">Hej {profile.first_name}!</p>}
+                    {profile && <p className="mb-2 text-sm font-semibold text-white/80 sm:mb-3 sm:text-base">Hej {profile.username}!</p>}
 
                     <h1 className="text-3xl font-extrabold tracking-tight sm:text-6xl">Hitta pickleball nära dig</h1>
                     <p className="mt-3 max-w-md text-base text-white/85 sm:mt-4 sm:max-w-none sm:text-xl">

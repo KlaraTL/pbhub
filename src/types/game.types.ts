@@ -1,3 +1,19 @@
+export interface Message {
+    id: number;
+    conversation_id: string;
+    sender_id: string;
+    body: string;
+    created_at: string;
+    read_at: string | null;
+}
+
+export interface ConversationItem {
+    id: string;
+    other: { id: string; username: string };
+    lastMessage: Message | null;
+    unread: number;
+}
+
 export type Level = "nyb" | "med" | "avc" | "alla";
 
 export interface Game {
@@ -37,11 +53,11 @@ export interface GameDetails {
         image_url: string | null;
     };
 
-    profiles: { first_name: string } | null;
+    profiles: { username: string } | null;
 
     game_participants: {
         user_id: string;
-        profiles: { first_name: string; level: Level } | null;
+        profiles: { username: string; level: Level } | null;
     }[];
 }
 

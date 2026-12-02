@@ -196,7 +196,7 @@ const ExplorePage = () => {
     // Spelare visas i vald ort (eller alla orter om ingen ort är vald), och globalt vid sökning
     const sourcePlayers = isSearching && allPlayers !== null ? allPlayers : (playerResult?.data ?? []);
     const players = sourcePlayers
-        .filter((p) => p.id !== currentUser?.id && match(p.first_name, p.last_name, p.city))
+        .filter((p) => p.id !== currentUser?.id && match(p.username, p.last_name, p.city))
         .sort((a, b) =>
             profile
                 ? Math.abs((LEVEL_ORDER[a.level] ?? 0) - (LEVEL_ORDER[profile.level] ?? 0)) -
@@ -264,7 +264,7 @@ const ExplorePage = () => {
         }`,
     }[activeTab];
 
-    const fullName = (p: Profile) => `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim();
+    const fullName = (p: Profile) => `${p.username ?? ""} ${p.last_name ?? ""}`.trim();
 
     const initials = (name: string) =>
         name
