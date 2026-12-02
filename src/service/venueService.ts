@@ -2,7 +2,7 @@ import { supabase } from "../lib/supabaseClient";
 import type { Venue } from "../types/venue.types";
 
 const VENUE_SELECT = `
-  id, name, area, address, city, type, price, image_url,
+  id, name, area, address, city, type, price, image_url, website_url,
   games ( id, starts_at, level, max_players, game_participants ( count ) )
 `;
 

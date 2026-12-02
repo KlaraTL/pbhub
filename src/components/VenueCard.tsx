@@ -12,10 +12,17 @@ const formatWhen = (iso: string) => {
     return `${day.charAt(0).toUpperCase() + day.slice(1)} ${time}`;
 };
 
+const normalizeUrl = (url: string | null | undefined) => {
+    const trimmed = url?.trim();
+    if (!trimmed) return null;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
+
 const VenueCard = ({ venue }: { venue: Venue }) => {
     // open = true när listan med spel är utfälld
     const [open, setOpen] = useState(false);
     const gameCount = venue.games.length;
+    const websiteHref = normalizeUrl(venue.website_url);
 
     return (
         <article
@@ -49,7 +56,18 @@ const VenueCard = ({ venue }: { venue: Venue }) => {
                 </div>
 
                 {/* Knappar */}
-                <div className="flex w-full shrink-0 gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+                <div className="flex w-full shrink-0 flex-wrap gap-2.5 sm:w-auto sm:flex-nowrap sm:items-center">
+                    {websiteHref && (
+                        <a
+                            href={websiteHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-[#2A3655] bg-[#131D38] px-4 text-sm font-bold whitespace-nowrap text-white transition hover:border-[#8AB0E3] hover:text-[#8AB0E3] sm:flex-initial"
+                        >
+                            <span>Hemsida</span>
+                            <span aria-hidden="true">↗</span>
+                        </a>
+                    )}
                     <button
                         type="button"
                         onClick={() => setOpen(!open)}

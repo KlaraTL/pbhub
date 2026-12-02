@@ -9,6 +9,7 @@ export interface Venue {
     type: "Inomhus" | "Utomhus";
     price: string | null;
     image_url: string | null;
+    website_url?: string | null;
     games: {
         id: string;
         starts_at: string;
