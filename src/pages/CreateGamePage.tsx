@@ -257,6 +257,7 @@ const CreateGamePage = () => {
                                     {...register("venueId", { required: "Välj en plats" })}
                                 >
                                     <option value="">Välj plats …</option>
+                                    <option value="__custom__">＋ Ny bana eller ort (skriv själv)</option>
                                     {cityGroups.map((group) => (
                                         <optgroup key={group.label} label={group.label}>
                                             {group.venues.map((v) => (
@@ -266,7 +267,6 @@ const CreateGamePage = () => {
                                             ))}
                                         </optgroup>
                                     ))}
-                                    <option value="__custom__">Annan plats (skriv själv) …</option>
                                 </select>
                                 {chevronSvg}
                             </div>
