@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import Navigation from "./pages/partials/Navigation";
+import MobileBottomNav from "./components/MobileBottomNav";
 
 import { HomePage } from "./pages/HomePage";
 import ExplorePage from "./pages/ExplorePage";
@@ -23,7 +24,7 @@ const App = () => {
         <div className="flex min-h-screen flex-col bg-[#0F1830]">
             <Navigation />
 
-            <main className="w-full flex-1 overflow-x-hidden">
+            <main className="w-full flex-1 overflow-x-hidden pb-20 md:pb-0">
                 <Routes>
                     {/* Öppna sidor */}
                     <Route path="/" element={<HomePage />} />
@@ -55,6 +56,7 @@ const App = () => {
             </main>
 
             <Footer />
+            <MobileBottomNav />
         </div>
     );
 };

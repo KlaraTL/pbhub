@@ -11,10 +11,6 @@ function linkStyle({ isActive }: { isActive: boolean }) {
     return "px-3 py-2 font-bold hover:underline hover:decoration-white/40 decoration-[3px] underline-offset-[10px]";
 }
 
-function mobileLinkStyle({ isActive }: { isActive: boolean }) {
-    return isActive ? "py-3.5 text-2xl font-extrabold text-[#D9F24B]" : "py-3.5 text-2xl font-bold text-white transition hover:text-[#D9F24B]";
-}
-
 const NavAvatar = ({ name, src }: { name?: string | null; src?: string | null }) => {
     const [failed, setFailed] = useState(false);
     const cleanSrc = !failed && src?.trim() ? src.trim() : null;
@@ -38,19 +34,9 @@ const NavAvatar = ({ name, src }: { name?: string | null; src?: string | null })
 };
 
 export const Navigation = () => {
-    const [open, setOpen] = useState(false);
     const { currentUser, profile } = useAuth();
     const location = useLocation();
     const [unread, setUnread] = useState(0);
-    const close = () => setOpen(false);
-
-    // Lås scroll på bakgrunden när mobilmenyn är öppen
-    useEffect(() => {
-        document.body.style.overflow = open ? "hidden" : "";
-        return () => {
-            document.body.style.overflow = "";
-        };
-    }, [open]);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -72,157 +58,243 @@ export const Navigation = () => {
         };
     }, [currentUser, location.pathname]);
 
+    const visibleUnread = currentUser ? unread : 0;
+
     return (
-        <header className="bg-navy text-white md:sticky md:top-0 md:z-40">
-            <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-                {/* LOGGAN */}
-                <Link to="/" onClick={close} className="flex shrink-0 items-center gap-2 font-['Bungee'] text-lg sm:text-xl">
-                    <span className="inline-block h-7 w-7 shrink-0 rounded-full border-2 border-white bg-ball" />
-                    The PBhub
-                </Link>
+        <>
+            <header className="sticky top-0 z-40 bg-navy text-white">
+                <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+                    {/* LOGGAN */}
+                    <Link to="/" className="flex shrink-0 items-center gap-2 font-['Bungee'] text-lg sm:text-xl">
+                        <span className="inline-block h-7 w-7 shrink-0 rounded-full border-2 border-white bg-ball" />
+                        The PBhub
+                    </Link>
 
-                {/* DESKTOP-LÄNKAR */}
-                <div className="hidden gap-2 md:flex">
-                    <NavLink to="/" end className={linkStyle}>
-                        Hem
-                    </NavLink>
-                    <NavLink to="/utforska" className={linkStyle}>
-                        Utforska
-                    </NavLink>
-                    <NavLink to="/mina-spel" className={linkStyle}>
-                        Mina spel
-                    </NavLink>
-                    <NavLink to="/chatt" className={linkStyle}>
-                        Chatt
-                        {currentUser && unread > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">{unread}</span>}
-                    </NavLink>
-                </div>
-
-                {/* HÖGERDEL */}
-                <div className="flex items-center gap-2.5">
-                    {profile ? (
-                        <>
-                            <Link to="/skapa-spel" className="hidden rounded-md bg-ball px-4 py-2 font-bold text-navy md:block">
-                                + Skapa spel
-                            </Link>
-
-                            <Link
-                                to="/logga-ut"
-                                className="hidden rounded-md border-2 border-ball bg-transparent px-4 py-1.5 font-bold text-ball transition hover:bg-ball hover:text-navy md:block"
-                            >
-                                Logga ut
-                            </Link>
-
-                            <Link to="/profil" onClick={close} aria-label="Din profil" className="shrink-0 rounded-full">
-                                <NavAvatar key={profile.avatar_url || profile.id} name={profile.username} src={profile.avatar_url} />
-                            </Link>
-                        </>
-                    ) : (
-                        <>
-                            <Link to="/logga-in" className="hidden rounded-md border border-white/60 px-4 py-2 font-bold hover:border-white md:block">
-                                Logga in
-                            </Link>
-                            <Link to="/skapa-konto" onClick={close} className="hidden rounded-md bg-ball px-4 py-2 font-bold text-navy md:block">
-                                Gå med gratis
-                            </Link>
-                        </>
-                    )}
-
-                    {/* HAMBURGERMENY (mobil) */}
-                    <button
-                        type="button"
-                        onClick={() => setOpen(true)}
-                        aria-label="Öppna meny"
-                        aria-expanded={open}
-                        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg md:hidden"
-                    >
-                        ☰
-                    </button>
-                </div>
-            </nav>
-
-            {/* HELSKÄRMS-MOBILMENY */}
-            {open && (
-                <div className="fixed inset-0 z-50 flex flex-col justify-between bg-navy px-6 py-4 text-white md:hidden">
-                    {/* Topprad i menyn med logga och tydligt kryss */}
-                    <div>
-                        <div className="flex items-center justify-between pb-6">
-                            <Link to="/" onClick={close} className="flex items-center gap-2 font-['Bungee'] text-lg">
-                                <span className="inline-block h-7 w-7 shrink-0 rounded-full border-2 border-white bg-ball" />
-                                The PBhub
-                            </Link>
-
-                            <button
-                                type="button"
-                                onClick={close}
-                                aria-label="Stäng meny"
-                                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg font-bold transition hover:bg-white/20"
-                            >
-                                ✕
-                            </button>
-                        </div>
-
-                        {/* Navigationslänkar */}
-                        <div className="mt-2 flex flex-col divide-y divide-white/10">
-                            <NavLink to="/" end className={mobileLinkStyle} onClick={close}>
-                                Hem
-                            </NavLink>
-                            <NavLink to="/utforska" className={mobileLinkStyle} onClick={close}>
-                                Utforska
-                            </NavLink>
-                            <NavLink to="/mina-spel" className={mobileLinkStyle} onClick={close}>
-                                Mina spel
-                            </NavLink>
-                            <NavLink to="/chatt" className={mobileLinkStyle} onClick={close}>
-                                Chatt
-                                {currentUser && unread > 0 && (
-                                    <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-sm text-white">{unread}</span>
-                                )}
-                            </NavLink>
-                        </div>
+                    {/* DESKTOP-LÄNKAR */}
+                    <div className="hidden gap-2 md:flex">
+                        <NavLink to="/" end className={linkStyle}>
+                            Hem
+                        </NavLink>
+                        <NavLink to="/utforska" className={linkStyle}>
+                            Utforska
+                        </NavLink>
+                        <NavLink to="/mina-spel" className={linkStyle}>
+                            Mina spel
+                        </NavLink>
+                        <NavLink to="/chatt" className={linkStyle}>
+                            Chatt
+                            {visibleUnread > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">{visibleUnread}</span>}
+                        </NavLink>
                     </div>
 
-                    {/* Knappar längst ner i tumhöjd */}
-                    <div className="flex flex-col gap-3 pb-4 pt-6">
+                    {/* HÖGERDEL */}
+                    <div className="flex items-center gap-2.5">
                         {profile ? (
                             <>
-                                <NavLink
-                                    to="/skapa-spel"
-                                    className="rounded-xl bg-ball px-4 py-3.5 text-center text-lg font-extrabold text-navy"
-                                    onClick={close}
-                                >
+                                <Link to="/skapa-spel" className="rounded-md bg-ball px-3.5 py-2 text-sm font-bold text-navy sm:px-4 sm:text-base">
                                     + Skapa spel
-                                </NavLink>
-                                <NavLink
+                                </Link>
+
+                                <Link
                                     to="/logga-ut"
-                                    className="rounded-xl border-2 border-ball px-4 py-3 text-center text-lg font-bold text-ball"
-                                    onClick={close}
+                                    className="hidden rounded-md border-2 border-ball bg-transparent px-4 py-1.5 font-bold text-ball transition hover:bg-ball hover:text-navy md:block"
                                 >
                                     Logga ut
-                                </NavLink>
+                                </Link>
+
+                                <Link to="/profil" aria-label="Din profil" className="hidden shrink-0 rounded-full md:block">
+                                    <NavAvatar key={profile.avatar_url || profile.id} name={profile.username} src={profile.avatar_url} />
+                                </Link>
                             </>
                         ) : (
                             <>
-                                <NavLink
+                                <Link
                                     to="/logga-in"
-                                    className="rounded-xl border border-white/40 px-4 py-3 text-center text-lg font-bold"
-                                    onClick={close}
+                                    className="hidden rounded-md border border-white/60 px-4 py-2 font-bold hover:border-white md:block"
                                 >
                                     Logga in
-                                </NavLink>
-                                <NavLink
-                                    to="/skapa-konto"
-                                    className="rounded-xl bg-ball px-4 py-3.5 text-center text-lg font-extrabold text-navy"
-                                    onClick={close}
-                                >
-                                    Skapa konto
-                                </NavLink>
+                                </Link>
+                                <Link to="/skapa-konto" className="rounded-md bg-ball px-3.5 py-2 text-sm font-bold text-navy sm:px-4 sm:text-base">
+                                    Gå med gratis
+                                </Link>
                             </>
                         )}
                     </div>
-                </div>
-            )}
-        </header>
+                </nav>
+            </header>
+
+            {/* FAST BOTTENMENY (mobil) */}
+            <nav
+                aria-label="Mobilmeny"
+                className="fixed inset-x-0 bottom-0 z-50 border-t border-[#2A3655] bg-navy/95 pb-[env(safe-area-inset-bottom)] text-white backdrop-blur-md md:hidden"
+            >
+                {currentUser ? (
+                    <ul className="mx-auto flex h-16 max-w-lg items-center justify-around px-1">
+                        <li className="flex-1">
+                            <NavLink
+                                to="/"
+                                end
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"
+                                    />
+                                </svg>
+                                <span>Hem</span>
+                            </NavLink>
+                        </li>
+
+                        <li className="flex-1">
+                            <NavLink
+                                to="/utforska"
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+                                </svg>
+                                <span>Utforska</span>
+                            </NavLink>
+                        </li>
+
+                        <li className="flex-1">
+                            <NavLink
+                                to="/mina-spel"
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="17" rx="2" />
+                                    <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
+                                </svg>
+                                <span>Mina spel</span>
+                            </NavLink>
+                        </li>
+
+                        <li className="flex-1">
+                            <NavLink
+                                to="/chatt"
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <span className="relative inline-flex">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            d="M21 12c0 4.418-4.03 8-9 8a9.86 9.86 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+                                        />
+                                    </svg>
+                                    {visibleUnread > 0 && (
+                                        <span
+                                            aria-label={`${visibleUnread} olästa meddelanden`}
+                                            className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-navy"
+                                        >
+                                            {visibleUnread > 9 ? "9+" : visibleUnread}
+                                        </span>
+                                    )}
+                                </span>
+                                <span>Chatt</span>
+                            </NavLink>
+                        </li>
+
+                        <li className="flex-1">
+                            <NavLink
+                                to="/profil"
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <circle cx="12" cy="8" r="4" />
+                                    <path strokeLinecap="round" d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5" />
+                                </svg>
+                                <span>Profil</span>
+                            </NavLink>
+                        </li>
+                    </ul>
+                ) : (
+                    <ul className="mx-auto flex h-16 max-w-lg items-center justify-around px-2">
+                        <li className="flex-1">
+                            <NavLink
+                                to="/"
+                                end
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"
+                                    />
+                                </svg>
+                                <span>Hem</span>
+                            </NavLink>
+                        </li>
+
+                        <li className="flex-1">
+                            <NavLink
+                                to="/utforska"
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+                                </svg>
+                                <span>Utforska</span>
+                            </NavLink>
+                        </li>
+
+                        <li className="flex-1">
+                            <NavLink
+                                to="/logga-in"
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"
+                                    />
+                                </svg>
+                                <span>Logga in</span>
+                            </NavLink>
+                        </li>
+                    </ul>
+                )}
+            </nav>
+        </>
     );
 };
 

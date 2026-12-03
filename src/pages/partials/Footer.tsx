@@ -5,7 +5,7 @@ const Footer = () => {
     const { role } = useAuth();
 
     return (
-        <footer className="border-t border-[#2A3655] bg-[#0F1830] px-4 py-8 text-[#A3AEC4] sm:px-6 lg:px-8">
+        <footer className="border-t border-[#2A3655] bg-[#0F1830] px-4 pb-24 pt-8 text-[#A3AEC4] sm:px-6 md:pb-8 lg:px-8">
             <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
                 {/* Vänster: Varumärke */}
                 <div className="text-center sm:text-left">
@@ -41,7 +41,7 @@ const Footer = () => {
                             role === "admin" ? "font-semibold text-ball transition hover:underline" : "text-[#A3AEC4]/60 transition hover:text-white"
                         }
                     >
-                        {role === "admin" ? "Adminpanel" : " Logga in Admin"}
+                        {role === "admin" ? "Adminpanel" : "Logga in Admin"}
                     </Link>
                 </div>
             </div>

@@ -321,7 +321,7 @@ const ProfilePage = () => {
                         {/* Knappar */}
                         <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                             <Link
-                                to="/logout"
+                                to="/logga-ut"
                                 className="flex h-12 items-center justify-center rounded-xl border border-[#2A3655] px-5 text-sm font-bold text-red-300 transition hover:border-red-400/60 hover:bg-red-500/10"
                             >
                                 Logga ut
