@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import type { GameDetails } from "../types/game.types";
 import { deleteGame, getGame, joinGame, leaveGame } from "../service/gameService";
+import { sendMessageToUsers, startConversation } from "../service/chatService";
+import { supabase } from "../lib/supabaseClient";
 import LevelBadge from "../components/auth/LevelBadge";
 import HeroBackgroundSmall from "./partials/HeroBackgroundSmall";
 import EditGameForm from "./EditGameForm";
@@ -32,6 +34,11 @@ const GamePage = () => {
     const [result, setResult] = useState<{ id: string; game: GameDetails | null } | null>(null);
     const [isUpdating, setIsUpdating] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [chattingUserId, setChattingUserId] = useState<string | null>(null);
+    const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
+    const [broadcastText, setBroadcastText] = useState("");
+    const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
+    const [broadcastNotice, setBroadcastNotice] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [isEditing, setIsEditing] = useState(false);
 
@@ -49,10 +56,36 @@ const GamePage = () => {
             if (!cancelled) {
                 setResult({ id, game: data });
                 setIsEditing(false);
+                setIsBroadcastOpen(false);
+                setBroadcastNotice(null);
             }
         });
         return () => {
             cancelled = true;
+        };
+    }, [id]);
+
+    useEffect(() => {
+        if (!id) return;
+
+        const channel = supabase
+            .channel(`game-participants-${id}`)
+            .on(
+                "postgres_changes",
+                {
+                    event: "*",
+                    schema: "public",
+                    table: "game_participants",
+                    filter: `game_id=eq.${id}`,
+                },
+                () => {
+                    refreshGame(id);
+                },
+            )
+            .subscribe();
+
+        return () => {
+            supabase.removeChannel(channel);
         };
     }, [id]);
 
@@ -79,6 +112,53 @@ const GamePage = () => {
     const isOrganizer = !!currentUser && game.organizer_id === currentUser.id;
     const canEdit = isOrganizer || role === "admin";
     const isFull = taken >= game.max_players;
+    const canChatWithOrganizer = !!currentUser && !!game.organizer_id && game.organizer_id !== currentUser.id;
+    const otherPlayerIds = currentUser ? [...new Set(players.map((p) => p.user_id).filter((uid) => uid && uid !== currentUser.id))] : [];
+    const canMessageAll = !!currentUser && otherPlayerIds.length > 0;
+
+    const handleOpenChat = async (otherUserId: string) => {
+        if (!currentUser) return navigate("/login");
+        if (otherUserId === currentUser.id || chattingUserId) return;
+
+        setActionError(null);
+        setChattingUserId(otherUserId);
+        try {
+            const convId = await startConversation(otherUserId);
+            if (!convId) {
+                setActionError("Kunde inte öppna chatten.");
+                return;
+            }
+            navigate(`/chat/${convId}`);
+        } finally {
+            setChattingUserId(null);
+        }
+    };
+
+    const handleSendToAll = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!currentUser || !canMessageAll) return;
+        const body = broadcastText.trim();
+        if (!body) return;
+
+        setActionError(null);
+        setBroadcastNotice(null);
+        setIsSendingBroadcast(true);
+        try {
+            const { firstConversationId, error } = await sendMessageToUsers(currentUser.id, otherPlayerIds, body);
+            if (error && !firstConversationId) {
+                setActionError("Kunde inte skicka meddelandet.");
+                return;
+            }
+            setBroadcastText("");
+            setIsBroadcastOpen(false);
+            setBroadcastNotice(`Meddelandet skickades till ${otherPlayerIds.length} ${otherPlayerIds.length === 1 ? "spelare" : "spelare"}.`);
+            if (firstConversationId && otherPlayerIds.length === 1) {
+                navigate(`/chat/${firstConversationId}`);
+            }
+        } finally {
+            setIsSendingBroadcast(false);
+        }
+    };
 
     const handleDeleteGame = async () => {
         if (!canEdit || !id) return;
@@ -149,7 +229,68 @@ const GamePage = () => {
                         </span>
                     </div>
 
-                    <p className="mt-4 text-lg font-bold sm:text-xl">Arrangör: {organizer}</p>
+                    <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-lg font-bold sm:text-xl">
+                        <span>Arrangör: {organizer}</span>
+                        {canChatWithOrganizer && (
+                            <button
+                                type="button"
+                                disabled={chattingUserId === game.organizer_id}
+                                onClick={() => handleOpenChat(game.organizer_id)}
+                                className="rounded-full border border-white/30 bg-white/10 px-3.5 py-1 text-sm font-bold text-[#8AB0E3] transition hover:bg-white/20 hover:text-white disabled:opacity-60"
+                            >
+                                {chattingUserId === game.organizer_id ? "Öppnar chatt …" : "Skriv till arrangör"}
+                            </button>
+                        )}
+                        {canMessageAll && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setBroadcastNotice(null);
+                                    setIsBroadcastOpen((v) => !v);
+                                }}
+                                className="rounded-full border border-white/30 bg-white/10 px-3.5 py-1 text-sm font-bold text-ball transition hover:bg-white/20"
+                            >
+                                {isBroadcastOpen ? "Stäng utskick" : `Skriv till alla (${otherPlayerIds.length})`}
+                            </button>
+                        )}
+                    </p>
+
+                    {isBroadcastOpen && canMessageAll && (
+                        <form onSubmit={handleSendToAll} className="mt-5 max-w-xl rounded-2xl border border-[#2A3655] bg-[#172241] p-4">
+                            <label htmlFor="broadcast-message" className="block text-sm font-bold text-white">
+                                Skicka ett meddelande till alla andra i spelet ({otherPlayerIds.length})
+                            </label>
+                            <textarea
+                                id="broadcast-message"
+                                rows={3}
+                                maxLength={500}
+                                value={broadcastText}
+                                onChange={(e) => setBroadcastText(e.target.value)}
+                                placeholder="T.ex. Vi kör bana 3 ikväll, ses om en stund!"
+                                className="mt-2.5 w-full rounded-xl border border-[#2A3655] bg-[#1E2A47] px-3.5 py-2.5 text-base text-white outline-none placeholder:text-[#A3AEC4] focus:border-[#8AB0E3]"
+                            />
+                            <div className="mt-3 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsBroadcastOpen(false)}
+                                    className="rounded-xl px-3.5 py-2 text-sm font-bold text-[#A3AEC4] hover:text-white"
+                                >
+                                    Avbryt
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSendingBroadcast || !broadcastText.trim()}
+                                    className="rounded-xl bg-ball px-4 py-2 text-sm font-extrabold text-navy disabled:opacity-50"
+                                >
+                                    {isSendingBroadcast ? "Skickar …" : "Skicka till alla"}
+                                </button>
+                            </div>
+                        </form>
+                    )}
+
+                    {broadcastNotice && (
+                        <p className="mt-4 max-w-xl rounded-xl bg-emerald-500/15 px-4 py-3 text-sm font-bold text-emerald-200">{broadcastNotice}</p>
+                    )}
 
                     <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                         {!(isJoined && isOrganizer) && (
@@ -252,21 +393,34 @@ const GamePage = () => {
                                 const isOrg = p.user_id === game.organizer_id;
                                 const isMe = p.user_id === currentUser.id;
                                 return (
-                                    <li key={p.user_id} className="flex items-center gap-4">
-                                        <span
-                                            className={
-                                                "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-extrabold " +
-                                                (isOrg ? "bg-navy text-ball" : "bg-[#2A3655] text-[#8AB0E3]")
-                                            }
-                                        >
-                                            {initials(name)}
-                                        </span>
-                                        <span>
-                                            <span className="block text-lg font-bold">{isMe ? "Du" : name}</span>
-                                            <span className="text-[#A3AEC4]">
-                                                {isOrg ? "Arrangör" : p.profiles ? LEVEL_LABELS[p.profiles.level] : ""}
+                                    <li key={p.user_id} className="flex items-center justify-between gap-3">
+                                        <div className="flex min-w-0 items-center gap-4">
+                                            <span
+                                                className={
+                                                    "flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-extrabold " +
+                                                    (isOrg ? "bg-navy text-ball" : "bg-[#2A3655] text-[#8AB0E3]")
+                                                }
+                                            >
+                                                {initials(name)}
                                             </span>
-                                        </span>
+                                            <span className="min-w-0">
+                                                <span className="block truncate text-lg font-bold">{isMe ? "Du" : name}</span>
+                                                <span className="text-[#A3AEC4]">
+                                                    {isOrg ? "Arrangör" : p.profiles ? LEVEL_LABELS[p.profiles.level] : ""}
+                                                </span>
+                                            </span>
+                                        </div>
+
+                                        {!isMe && (
+                                            <button
+                                                type="button"
+                                                disabled={chattingUserId === p.user_id}
+                                                onClick={() => handleOpenChat(p.user_id)}
+                                                className="shrink-0 rounded-xl border border-[#2A3655] bg-[#1E2A47] px-3.5 py-2 text-sm font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3] hover:text-white disabled:opacity-60"
+                                            >
+                                                {chattingUserId === p.user_id ? "…" : "Skriv"}
+                                            </button>
+                                        )}
                                     </li>
                                 );
                             })}

@@ -8,6 +8,29 @@ export const startConversation = async (otherUserId: string) => {
     return data as string | null;
 };
 
+// Skickar samma meddelande i 1-till-1-chatt till flera mottagare och returnerar första konversationens id
+export const sendMessageToUsers = async (senderId: string, recipientIds: string[], body: string) => {
+    const uniqueIds = [...new Set(recipientIds.filter((id) => id && id !== senderId))];
+    let firstConversationId: string | null = null;
+    let firstError: unknown = null;
+
+    for (const otherUserId of uniqueIds) {
+        const convId = await startConversation(otherUserId);
+        if (!convId) {
+            firstError = firstError ?? new Error("Kunde inte starta konversation.");
+            continue;
+        }
+        if (!firstConversationId) firstConversationId = convId;
+
+        const { error } = await sendMessage(convId, senderId, body);
+        if (error && !firstError) {
+            firstError = error;
+        }
+    }
+
+    return { firstConversationId, error: firstError };
+};
+
 // Alla mina konversationer, med den andra personen, senaste meddelandet och antal olästa
 export const getConversations = async (myId: string) => {
     const { data, error } = await supabase
