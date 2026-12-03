@@ -21,6 +21,10 @@ const initials = (name?: string | null) => {
 
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
 
+const notifyUnreadChanged = () => {
+    window.dispatchEvent(new Event("unread-changed"));
+};
+
 const MessageBody = ({ body, mine }: { body: string; mine: boolean }) => {
     const parts = body.split(URL_REGEX);
     const linkClass = "underline font-bold break-all " + (mine ? "text-navy hover:opacity-80" : "text-[#8AB0E3] hover:text-white");
@@ -98,7 +102,6 @@ const ChatPage = () => {
 
     const [conversations, setConversations] = useState<ConversationItem[] | null>(null);
     const [messageResult, setMessageResult] = useState<{ id: string; data: Message[] } | null>(null);
-    // Ett utkast per konversation, så texten inte följer med när du byter chatt
     const [drafts, setDrafts] = useState<Record<string, string>>({});
     const [isSending, setIsSending] = useState(false);
     const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -110,18 +113,15 @@ const ChatPage = () => {
     const isLoadingMessages = !!conversationId && messageResult?.id !== conversationId;
     const active = conversations?.find((c) => c.id === conversationId);
 
-    const loadConversations = async () => {
-        const data = await getConversations(myId);
-        setConversations(data);
-    };
-
     // Hämta konversationslistan
     useEffect(() => {
         if (!myId) return;
         let cancelled = false;
+
         getConversations(myId).then((data) => {
             if (!cancelled) setConversations(data);
         });
+
         return () => {
             cancelled = true;
         };
@@ -131,13 +131,16 @@ const ChatPage = () => {
     useEffect(() => {
         if (!conversationId || !myId) return;
         let cancelled = false;
+
         getMessages(conversationId).then(async (data) => {
             if (cancelled) return;
             setMessageResult({ id: conversationId, data });
             await markAsRead(conversationId, myId);
             if (cancelled) return;
             setConversations((prev) => prev?.map((c) => (c.id === conversationId ? { ...c, unread: 0 } : c)) ?? prev);
+            notifyUnreadChanged();
         });
+
         return () => {
             cancelled = true;
         };
@@ -176,41 +179,17 @@ const ChatPage = () => {
             .channel(`chat-list-${myId}-${crypto.randomUUID()}`)
             .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
                 const m = payload.new as Message;
-                // Öppen chatt: markera som läst FÖRE omladdning, så badgen inte blinkar till
                 if (m.conversation_id === conversationId && m.sender_id !== myId) {
                     await markAsRead(m.conversation_id, myId);
                 }
                 const data = await getConversations(myId);
                 setConversations(data);
+                notifyUnreadChanged();
             })
             .subscribe((status, err) => console.log("chat-list kanal:", status, err ?? ""));
 
         return () => {
             supabase.removeChannel(channel);
-        };
-    }, [myId, conversationId]);
-
-    // Reservlösning: hämta om var 3:e sekund, så det fungerar även om Realtime uteblir
-    useEffect(() => {
-        if (!myId) return;
-        let cancelled = false;
-
-        const id = window.setInterval(async () => {
-            const convs = await getConversations(myId);
-            if (cancelled) return;
-            setConversations(convs);
-
-            if (!conversationId) return;
-            const msgs = await getMessages(conversationId);
-            if (cancelled) return;
-
-            setMessageResult((prev) => (prev?.id === conversationId && prev.data.length === msgs.length ? prev : { id: conversationId, data: msgs }));
-            if (msgs.some((m) => m.sender_id !== myId && !m.read_at)) await markAsRead(conversationId, myId);
-        }, 3000);
-
-        return () => {
-            cancelled = true;
-            window.clearInterval(id);
         };
     }, [myId, conversationId]);
 
@@ -224,7 +203,7 @@ const ChatPage = () => {
         e.preventDefault();
         const body = text.trim();
         const convId = conversationId;
-        if (!body || !convId) return;
+        if (!body || !convId || !myId) return;
 
         setIsSending(true);
         const { message } = await sendMessage(convId, myId, body);
@@ -235,7 +214,9 @@ const ChatPage = () => {
                 return { id: convId, data: [...list, message] };
             });
             setDraft(convId, "");
-            loadConversations();
+            const data = await getConversations(myId);
+            setConversations(data);
+            notifyUnreadChanged();
         }
         setIsSending(false);
     };
@@ -272,7 +253,6 @@ const ChatPage = () => {
                         ) : (
                             conversations.map((c) => {
                                 const otherItem = c.other as ConversationItem["other"] & { avatar_url?: string | null };
-                                // Öppen konversation har alltid 0 olästa
                                 const unread = c.id === conversationId ? 0 : c.unread;
                                 return (
                                     <Link

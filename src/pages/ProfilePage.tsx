@@ -39,7 +39,7 @@ const ProfilePage = () => {
         },
     });
 
-    // Prenumerera på password när lösenordsfälten visas så valideringen hålls aktuell
+   
     useWatch({ control, name: "password", disabled: !showPasswordFields });
 
     useEffect(() => {
