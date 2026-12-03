@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { useForm, type SubmitHandler } from "react-hook-form";
+import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import { Link } from "react-router-dom";
 import type { UpdateProfileFormData } from "../types/form.types";
 import { supabase } from "../lib/supabaseClient";
@@ -18,10 +18,11 @@ const ProfilePage = () => {
     const [avatarLoadError, setAvatarLoadError] = useState(false);
 
     const {
+        control,
         handleSubmit,
         register,
         reset,
-        watch,
+        getValues,
         formState: { errors, isSubmitting },
     } = useForm<UpdateProfileFormData>({
         values: profile
@@ -37,6 +38,9 @@ const ProfilePage = () => {
             keepDirtyValues: true,
         },
     });
+
+    // Prenumerera på password när lösenordsfälten visas så valideringen hålls aktuell
+    useWatch({ control, name: "password", disabled: !showPasswordFields });
 
     useEffect(() => {
         supabase
@@ -303,7 +307,7 @@ const ProfilePage = () => {
                                             placeholder="Upprepa lösenord"
                                             className={inputClass(!!errors.confirmPassword)}
                                             {...register("confirmPassword", {
-                                                validate: (value) => value === watch("password") || "Lösenorden matchar inte",
+                                                validate: (value) => value === getValues("password") || "Lösenorden matchar inte",
                                             })}
                                         />
                                         {errors.confirmPassword && (

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useForm, type FieldError, type SubmitHandler, type UseFormRegisterReturn } from "react-hook-form";
+import { useForm, useWatch, type FieldError, type SubmitHandler, type UseFormRegisterReturn } from "react-hook-form";
 import useAuth from "../hooks/useAuth";
 import type { GameDetails } from "../types/game.types";
 import type { EditForm } from "../types/form.types";
@@ -89,9 +89,9 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
     });
 
     const {
+        control,
         register,
         handleSubmit,
-        watch,
         reset,
         setValue,
         formState: { errors, isSubmitting },
@@ -99,10 +99,10 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
         defaultValues: buildFormValues(),
     });
 
-    const selectedVenueId = watch("venueId");
+    const selectedVenueId = useWatch({ control, name: "venueId" });
     const isCustom = selectedVenueId === "__custom__";
-    const watchedStart = watch("startTime");
-    const watchedEnd = watch("endTime");
+    const watchedStart = useWatch({ control, name: "startTime" });
+    const watchedEnd = useWatch({ control, name: "endTime" });
     const timeOptions = buildTimeOptions(toTimeVal(game.starts_at), toTimeVal(game.ends_at), watchedStart, watchedEnd);
 
     useEffect(() => {

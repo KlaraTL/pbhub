@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useForm, type SubmitHandler } from "react-hook-form";
+import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import type { SignupFormData } from "../../types/form.types";
 import { supabase } from "../../lib/supabaseClient";
@@ -9,9 +9,10 @@ const SignupPage = () => {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [cities, setCities] = useState<{ name: string }[]>([]);
     const {
+        control,
         handleSubmit,
         register,
-        watch,
+        getValues,
         formState: { errors, isSubmitting },
     } = useForm<SignupFormData>({
         // Orten är tom från början, så att man skriver in den själv
@@ -19,6 +20,9 @@ const SignupPage = () => {
     });
     const { signup } = useAuth();
     const navigate = useNavigate();
+
+    // Prenumerera på password så att valideringsregeln uppdateras vid ändring
+    useWatch({ control, name: "password" });
 
     // Hämta orterna till förslagslistan
     useEffect(() => {
@@ -154,7 +158,7 @@ const SignupPage = () => {
                             className={inputClass(!!errors.confirmPassword)}
                             {...register("confirmPassword", {
                                 required: "Skriv lösenordet igen",
-                                validate: (value) => value === watch("password") || "Lösenorden matchar inte",
+                                validate: (value) => value === getValues("password") || "Lösenorden matchar inte",
                             })}
                         />
                         {errors.confirmPassword && (

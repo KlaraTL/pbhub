@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useForm, type SubmitHandler } from "react-hook-form";
+import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import type { CreateGameFormData } from "../types/form.types";
@@ -37,9 +37,9 @@ const CreateGamePage = () => {
     };
 
     const {
+        control,
         handleSubmit,
         register,
-        watch,
         setValue,
         formState: { errors, isSubmitting },
     } = useForm<CreateGameFormData>({
@@ -74,15 +74,15 @@ const CreateGamePage = () => {
     }, [profile?.city]);
 
     // Singel = 1 ledig plats, Dubbel = 3 som standard
-    const form = watch("form");
+    const form = useWatch({ control, name: "form" });
     useEffect(() => {
         setValue("spots", form === "Singel" ? 1 : 3);
     }, [form, setValue]);
 
-    const selectedVenueId = watch("venueId");
+    const selectedVenueId = useWatch({ control, name: "venueId" });
     const isCustomVenue = selectedVenueId === "__custom__";
-    const date = watch("date");
-    const startTime = watch("startTime");
+    const date = useWatch({ control, name: "date" });
+    const startTime = useWatch({ control, name: "startTime" });
 
     const onCreate: SubmitHandler<CreateGameFormData> = async (data) => {
         if (!currentUser) {
