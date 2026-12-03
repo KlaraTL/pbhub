@@ -1,3 +1,4 @@
+import { type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 
@@ -5,10 +6,17 @@ type Props = {
     unreadChatCount?: number;
 };
 
+type NavItem = {
+    to: string;
+    label: string;
+    icon: ReactNode;
+    badge?: number;
+};
+
 const MobileBottomNav = ({ unreadChatCount = 0 }: Props) => {
     const { currentUser } = useAuth();
 
-    const navItems = currentUser
+    const navItems: NavItem[] = currentUser
         ? [
               {
                   to: "/",
@@ -120,12 +128,12 @@ const MobileBottomNav = ({ unreadChatCount = 0 }: Props) => {
                                 }`
                             }
                         >
-                            <span className="relative inline-flex">
+                            <span className="relative inline-flex items-center justify-center">
                                 {item.icon}
-                                {item.badge !== undefined && item.badge > 0 && (
+                                {typeof item.badge === "number" && item.badge > 0 && (
                                     <span
                                         aria-label={`${item.badge} olästa meddelanden`}
-                                        className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-[#131C36]"
+                                        className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white"
                                     >
                                         {item.badge > 9 ? "9+" : item.badge}
                                     </span>

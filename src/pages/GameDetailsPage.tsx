@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import type { GameDetails } from "../types/game.types";
@@ -39,15 +39,44 @@ const GamePage = () => {
     const [broadcastText, setBroadcastText] = useState("");
     const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
     const [broadcastNotice, setBroadcastNotice] = useState<string | null>(null);
+    const [joinNotice, setJoinNotice] = useState<string | null>(null);
+    const [participantNotice, setParticipantNotice] = useState<string | null>(null);
+    const [shareNotice, setShareNotice] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [isEditing, setIsEditing] = useState(false);
+
+    const previousPlayersRef = useRef<GameDetails["game_participants"]>([]);
 
     const isLoading = result?.id !== id;
     const game = result?.game ?? null;
 
+    useEffect(() => {
+        previousPlayersRef.current = game?.game_participants ?? [];
+    }, [game?.game_participants]);
+
     const refreshGame = async (gameId: string) => {
-        setResult({ id: gameId, game: await getGame(gameId) });
+        const updatedGame = await getGame(gameId);
+        setResult({ id: gameId, game: updatedGame });
+        return updatedGame;
     };
+
+    useEffect(() => {
+        if (!joinNotice) return;
+        const timer = window.setTimeout(() => setJoinNotice(null), 5000);
+        return () => window.clearTimeout(timer);
+    }, [joinNotice]);
+
+    useEffect(() => {
+        if (!participantNotice) return;
+        const timer = window.setTimeout(() => setParticipantNotice(null), 5000);
+        return () => window.clearTimeout(timer);
+    }, [participantNotice]);
+
+    useEffect(() => {
+        if (!shareNotice) return;
+        const timer = window.setTimeout(() => setShareNotice(null), 4000);
+        return () => window.clearTimeout(timer);
+    }, [shareNotice]);
 
     useEffect(() => {
         if (!id) return;
@@ -58,6 +87,9 @@ const GamePage = () => {
                 setIsEditing(false);
                 setIsBroadcastOpen(false);
                 setBroadcastNotice(null);
+                setJoinNotice(null);
+                setParticipantNotice(null);
+                setShareNotice(null);
             }
         });
         return () => {
@@ -78,8 +110,22 @@ const GamePage = () => {
                     table: "game_participants",
                     filter: `game_id=eq.${id}`,
                 },
-                () => {
-                    refreshGame(id);
+                async (payload) => {
+                    const prevPlayers = previousPlayersRef.current;
+                    const updatedGame = await refreshGame(id);
+
+                    const row = (payload.new || payload.old) as { user_id?: string } | null;
+                    if (!row?.user_id || row.user_id === currentUser?.id) return;
+
+                    const matchedPlayer =
+                        updatedGame?.game_participants.find((p) => p.user_id === row.user_id) ?? prevPlayers.find((p) => p.user_id === row.user_id);
+                    const playerName = matchedPlayer?.profiles?.username?.trim();
+
+                    if (payload.eventType === "INSERT") {
+                        setParticipantNotice(playerName ? `${playerName} gick med i spelet.` : "En ny spelare har gått med i spelet.");
+                    } else if (payload.eventType === "DELETE") {
+                        setParticipantNotice(playerName ? `${playerName} lämnade spelet.` : "En spelare har avanmält sig från spelet.");
+                    }
                 },
             )
             .subscribe();
@@ -87,7 +133,7 @@ const GamePage = () => {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [id]);
+    }, [id, currentUser?.id]);
 
     if (isLoading) return <p className="py-20 text-center font-semibold text-white">Hämtar spelet …</p>;
 
@@ -116,8 +162,41 @@ const GamePage = () => {
     const otherPlayerIds = currentUser ? [...new Set(players.map((p) => p.user_id).filter((uid) => uid && uid !== currentUser.id))] : [];
     const canMessageAll = !!currentUser && otherPlayerIds.length > 0;
 
+    const handleShareGame = async () => {
+        const shareUrl = window.location.href;
+        const shareTitle = `Öppet spel (${game.form.toLowerCase()}) – ${game.venues.name}`;
+        const shareText =
+            free > 0
+                ? `${shareTitle} (${formatDate(game.starts_at)} kl. ${formatTime(game.starts_at)}) – ${free} ${
+                      free === 1 ? "plats" : "platser"
+                  } kvar!`
+                : `${shareTitle} (${formatDate(game.starts_at)} kl. ${formatTime(game.starts_at)})`;
+
+        if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+            try {
+                await navigator.share({
+                    title: shareTitle,
+                    text: shareText,
+                    url: shareUrl,
+                });
+                return;
+            } catch (err: unknown) {
+                if (err && typeof err === "object" && "name" in err && err.name === "AbortError") {
+                    return;
+                }
+            }
+        }
+
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            setShareNotice("Länk kopierad till urklipp!");
+        } catch {
+            setShareNotice("Kunde inte kopiera länken automatiskt.");
+        }
+    };
+
     const handleOpenChat = async (otherUserId: string) => {
-        if (!currentUser) return navigate("/login");
+        if (!currentUser) return navigate("/logga-in");
         if (otherUserId === currentUser.id || chattingUserId) return;
 
         setActionError(null);
@@ -180,13 +259,19 @@ const GamePage = () => {
 
     const handleToggleJoin = async () => {
         setActionError(null);
-        if (!currentUser) return navigate("/login");
+        setJoinNotice(null);
+        if (!currentUser) return navigate("/logga-in");
         if (!id) return;
 
         setIsUpdating(true);
         try {
-            if (isJoined) await leaveGame(id, currentUser.id);
-            else await joinGame(id, currentUser.id);
+            if (isJoined) {
+                await leaveGame(id, currentUser.id);
+                setJoinNotice("Du har avanmält dig från spelet.");
+            } else {
+                await joinGame(id, currentUser.id);
+                setJoinNotice("Du är nu anmäld till spelet.");
+            }
             await refreshGame(id);
         } catch (err: unknown) {
             setActionError(err && typeof err === "object" && "message" in err ? String(err.message) : "Kunde inte uppdatera din plats i spelet.");
@@ -198,7 +283,7 @@ const GamePage = () => {
     const joinDisabled = isUpdating || (!isJoined && isFull) || (isJoined && isOrganizer);
 
     return (
-        <div className="min-h-screen w-full bg-[#0F1830] pb-16 text-white">
+        <div className="min-h-screen w-full bg-[#0F1830] pb-24 text-white sm:pb-16">
             <section className="relative overflow-hidden">
                 <HeroBackgroundSmall />
                 <div className="relative z-10 mx-auto max-w-6xl min-w-0 px-6 py-10 sm:px-8 sm:py-14">
@@ -294,27 +379,31 @@ const GamePage = () => {
 
                     <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                         {!(isJoined && isOrganizer) && (
-                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                                {!(isJoined && isOrganizer) && (
-                                    <button
-                                        type="button"
-                                        disabled={joinDisabled}
-                                        onClick={handleToggleJoin}
-                                        className={`h-16 w-full rounded-2xl px-10 text-l font-extrabold transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto ${
-                                            isJoined ? "border-2 border-white/70 text-white" : "bg-ball text-navy"
-                                        }`}
-                                    >
-                                        {isUpdating
-                                            ? "Uppdaterar …"
-                                            : isJoined
-                                              ? "Du är med · Lämna spelet"
-                                              : isFull
-                                                ? "Spelet är fullt"
-                                                : "Gå med i spelet"}
-                                    </button>
-                                )}
-                            </div>
+                            <button
+                                type="button"
+                                disabled={joinDisabled}
+                                onClick={handleToggleJoin}
+                                className={`h-14 w-full rounded-2xl px-8 text-base font-extrabold backdrop-blur-sm transition disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-lg ${
+                                    isJoined
+                                        ? "border-2 border-[#8AB0E3]/60 bg-[#1E2A47] text-white hover:border-red-400/70 hover:bg-red-500/15 hover:text-red-200"
+                                        : "bg-ball text-navy hover:brightness-105"
+                                }`}
+                            >
+                                {isUpdating ? "Uppdaterar …" : isJoined ? "Avanmäl" : isFull ? "Spelet är fullt" : "Gå med i spelet"}
+                            </button>
                         )}
+
+                        <button
+                            type="button"
+                            onClick={handleShareGame}
+                            className={`h-14 w-full rounded-2xl border px-6 text-base font-bold backdrop-blur-sm transition sm:w-auto ${
+                                free > 0 && free <= 2
+                                    ? "border-ball/60 bg-[#172241]/95 text-ball hover:bg-ball/15"
+                                    : "border-white/25 bg-[#172241]/90 text-white/90 hover:border-[#8AB0E3]/60 hover:bg-white/10 hover:text-white"
+                            }`}
+                        >
+                            {free > 0 && free <= 2 ? `Dela (${free} ${free === 1 ? "plats" : "platser"} kvar)` : "Dela spel"}
+                        </button>
 
                         {canEdit && (
                             <>
@@ -336,6 +425,36 @@ const GamePage = () => {
                             </>
                         )}
                     </div>
+
+                    {joinNotice && (
+                        <div
+                            role="status"
+                            className="mt-4 inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-[#8AB0E3]/40 bg-[#172241]/95 px-4 py-2.5 text-sm font-bold text-[#8AB0E3] shadow-lg backdrop-blur-sm"
+                        >
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-[#8AB0E3]" />
+                            <span>{joinNotice}</span>
+                        </div>
+                    )}
+
+                    {participantNotice && (
+                        <div
+                            role="status"
+                            className="mt-3 inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-ball/40 bg-[#172241]/95 px-4 py-2.5 text-sm font-bold text-ball shadow-lg backdrop-blur-sm"
+                        >
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-ball" />
+                            <span>{participantNotice}</span>
+                        </div>
+                    )}
+
+                    {shareNotice && (
+                        <div
+                            role="status"
+                            className="mt-3 inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-[#8AB0E3]/40 bg-[#172241]/95 px-4 py-2.5 text-sm font-bold text-[#8AB0E3] shadow-lg backdrop-blur-sm"
+                        >
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-[#8AB0E3]" />
+                            <span>{shareNotice}</span>
+                        </div>
+                    )}
 
                     {actionError && <p className="mt-4 max-w-xl rounded-xl bg-red-500/20 px-4 py-3 text-sm font-bold text-red-200">{actionError}</p>}
                 </div>
@@ -434,7 +553,7 @@ const GamePage = () => {
                         </ul>
                     ) : (
                         <p className="mt-6 text-[#A3AEC4]">
-                            <Link to="/login" className="font-bold text-[#8AB0E3] underline">
+                            <Link to="/logga-in" className="font-bold text-[#8AB0E3] underline">
                                 Logga in
                             </Link>{" "}
                             för att se vilka som är med.

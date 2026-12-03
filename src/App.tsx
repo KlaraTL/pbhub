@@ -1,6 +1,5 @@
 import { Route, Routes } from "react-router-dom";
 import Navigation from "./pages/partials/Navigation";
-import MobileBottomNav from "./components/MobileBottomNav";
 
 import { HomePage } from "./pages/HomePage";
 import ExplorePage from "./pages/ExplorePage";
@@ -41,7 +40,6 @@ const App = () => {
                         <Route path="/mina-spel" element={<MyGamesPage />} />
                         <Route path="/profil" element={<ProfilePage />} />
                         <Route path="/chatt" element={<ChatPage />} />
-                        <Route path="/chat" element={<ChatPage />} />
                         <Route path="/chat/:id" element={<ChatPage />} />
                     </Route>
 
@@ -56,7 +54,6 @@ const App = () => {
             </main>
 
             <Footer />
-            <MobileBottomNav />
         </div>
     );
 };

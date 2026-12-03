@@ -91,6 +91,6 @@ export const markAsRead = async (conversationId: string, myId: string) => {
 
 // Antal olästa meddelanden totalt, till den röda siffran i menyn
 export const getUnreadCount = async (myId: string) => {
-    const { count } = await supabase.from("messages").select("id", { count: "exact", head: true }).neq("sender_id", myId).is("read_at", null);
-    return count ?? 0;
+    const items = await getConversations(myId);
+    return items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
 };

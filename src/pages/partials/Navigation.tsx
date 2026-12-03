@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import { supabase } from "../../lib/supabaseClient";
 import { getUnreadCount } from "../../service/chatService";
+import MobileBottomNav from "../../components/MobileBottomNav";
 
 function linkStyle({ isActive }: { isActive: boolean }) {
     if (isActive) {
@@ -37,26 +38,46 @@ export const Navigation = () => {
     const { currentUser, profile } = useAuth();
     const location = useLocation();
     const [unread, setUnread] = useState(0);
+    const userId = currentUser?.id;
 
+    // Hämta om vid sidbyte
     useEffect(() => {
-        if (!currentUser) return;
+        if (!userId) return;
         let cancelled = false;
 
-        const update = () =>
-            getUnreadCount(currentUser.id).then((n) => {
-                if (!cancelled) setUnread(n);
-            });
-
-        update();
-
-        // Uppdatera när ett nytt meddelande kommer, eller när något markeras som läst
-        const channel = supabase.channel("unread").on("postgres_changes", { event: "*", schema: "public", table: "messages" }, update).subscribe();
+        getUnreadCount(userId).then((n) => {
+            if (!cancelled) setUnread(n);
+        });
 
         return () => {
             cancelled = true;
+        };
+    }, [userId, location.pathname]);
+
+    // Prenumerera en gång per användare (inte per sidbyte)
+    useEffect(() => {
+        if (!userId) return;
+        let cancelled = false;
+
+        const update = () => {
+            getUnreadCount(userId).then((n) => {
+                if (!cancelled) setUnread(n);
+            });
+        };
+
+        window.addEventListener("unread-changed", update);
+
+        const channel = supabase
+            .channel(`unread-${userId}-${crypto.randomUUID()}`)
+            .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, update)
+            .subscribe((status, err) => console.log("Realtid meny:", status, err ?? ""));
+
+        return () => {
+            cancelled = true;
+            window.removeEventListener("unread-changed", update);
             supabase.removeChannel(channel);
         };
-    }, [currentUser, location.pathname]);
+    }, [userId]);
 
     const visibleUnread = currentUser ? unread : 0;
 
@@ -82,8 +103,14 @@ export const Navigation = () => {
                             Mina spel
                         </NavLink>
                         <NavLink to="/chatt" className={linkStyle}>
-                            Chatt
-                            {visibleUnread > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white">{visibleUnread}</span>}
+                            <span className="inline-flex items-center gap-1.5">
+                                <span>Chatt</span>
+                                {visibleUnread > 0 && (
+                                    <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-extrabold leading-none text-white">
+                                        {visibleUnread > 9 ? "9+" : visibleUnread}
+                                    </span>
+                                )}
+                            </span>
                         </NavLink>
                     </div>
 
@@ -123,177 +150,7 @@ export const Navigation = () => {
                 </nav>
             </header>
 
-            {/* FAST BOTTENMENY (mobil) */}
-            <nav
-                aria-label="Mobilmeny"
-                className="fixed inset-x-0 bottom-0 z-50 border-t border-[#2A3655] bg-navy/95 pb-[env(safe-area-inset-bottom)] text-white backdrop-blur-md md:hidden"
-            >
-                {currentUser ? (
-                    <ul className="mx-auto flex h-16 max-w-lg items-center justify-around px-1">
-                        <li className="flex-1">
-                            <NavLink
-                                to="/"
-                                end
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"
-                                    />
-                                </svg>
-                                <span>Hem</span>
-                            </NavLink>
-                        </li>
-
-                        <li className="flex-1">
-                            <NavLink
-                                to="/utforska"
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <circle cx="11" cy="11" r="7" />
-                                    <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
-                                </svg>
-                                <span>Utforska</span>
-                            </NavLink>
-                        </li>
-
-                        <li className="flex-1">
-                            <NavLink
-                                to="/mina-spel"
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <rect x="3" y="4" width="18" height="17" rx="2" />
-                                    <path strokeLinecap="round" d="M8 2v4M16 2v4M3 10h18" />
-                                </svg>
-                                <span>Mina spel</span>
-                            </NavLink>
-                        </li>
-
-                        <li className="flex-1">
-                            <NavLink
-                                to="/chatt"
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <span className="relative inline-flex">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M21 12c0 4.418-4.03 8-9 8a9.86 9.86 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                                        />
-                                    </svg>
-                                    {visibleUnread > 0 && (
-                                        <span
-                                            aria-label={`${visibleUnread} olästa meddelanden`}
-                                            className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-navy"
-                                        >
-                                            {visibleUnread > 9 ? "9+" : visibleUnread}
-                                        </span>
-                                    )}
-                                </span>
-                                <span>Chatt</span>
-                            </NavLink>
-                        </li>
-
-                        <li className="flex-1">
-                            <NavLink
-                                to="/profil"
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <circle cx="12" cy="8" r="4" />
-                                    <path strokeLinecap="round" d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5" />
-                                </svg>
-                                <span>Profil</span>
-                            </NavLink>
-                        </li>
-                    </ul>
-                ) : (
-                    <ul className="mx-auto flex h-16 max-w-lg items-center justify-around px-2">
-                        <li className="flex-1">
-                            <NavLink
-                                to="/"
-                                end
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"
-                                    />
-                                </svg>
-                                <span>Hem</span>
-                            </NavLink>
-                        </li>
-
-                        <li className="flex-1">
-                            <NavLink
-                                to="/utforska"
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <circle cx="11" cy="11" r="7" />
-                                    <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
-                                </svg>
-                                <span>Utforska</span>
-                            </NavLink>
-                        </li>
-
-                        <li className="flex-1">
-                            <NavLink
-                                to="/logga-in"
-                                className={({ isActive }) =>
-                                    `flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                    }`
-                                }
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"
-                                    />
-                                </svg>
-                                <span>Logga in</span>
-                            </NavLink>
-                        </li>
-                    </ul>
-                )}
-            </nav>
+            <MobileBottomNav unreadChatCount={visibleUnread} />
         </>
     );
 };
