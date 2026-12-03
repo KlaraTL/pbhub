@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Game } from "../types/game.types";
+import defaultVenueImage from "../assets/bana.png";
 import LevelBadge from "./auth/LevelBadge";
 
 // Visar t.ex. "Idag 18.00", "Imorgon 19.30" eller "Fre 17.30"
@@ -22,10 +24,20 @@ const formatWhen = (iso: string) => {
     return `${weekday.charAt(0).toUpperCase() + weekday.slice(1)} ${time}`;
 };
 
-// Visar platsens bild om en finns, annars en platshållare
-const VenueImage = ({ src, name }: { src: string | null; name: string }) => {
-    if (src) {
-        return <img src={src} alt={name} className="h-full w-full object-cover" />;
+const VenueImageContent = ({ initialSrc, name }: { initialSrc: string; name: string }) => {
+    const [imgSrc, setImgSrc] = useState<string>(initialSrc);
+    const [failed, setFailed] = useState(false);
+
+    const handleError = () => {
+        if (imgSrc !== defaultVenueImage) {
+            setImgSrc(defaultVenueImage);
+        } else {
+            setFailed(true);
+        }
+    };
+
+    if (!failed) {
+        return <img src={imgSrc} alt={name} onError={handleError} className="h-full w-full object-cover" />;
     }
 
     return (
@@ -48,6 +60,12 @@ const VenueImage = ({ src, name }: { src: string | null; name: string }) => {
             <span className="text-sm font-semibold">Bild kommer</span>
         </div>
     );
+};
+
+// Visar platsens bild om en finns, annars standardbilden bana.png (och platshållare vid fel)
+const VenueImage = ({ src, name }: { src: string | null; name: string }) => {
+    const cleanSrc = src?.trim() || defaultVenueImage;
+    return <VenueImageContent key={cleanSrc} initialSrc={cleanSrc} name={name} />;
 };
 
 const GameCard = ({ game }: { game: Game }) => {

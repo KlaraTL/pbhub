@@ -7,6 +7,23 @@ import { createVenue, getVenues, updateGame, updateVenuePrice, type VenueOption 
 import { LEVELS, toDateVal, toTimeVal } from "../utils/gameFormat";
 import { errClass, inputClass, labelClass, pillClass } from "../style/formClasses";
 
+// 24-timmarsformat var 30:e minut från 06:00 till 23:30
+const BASE_TIME_OPTIONS = Array.from({ length: 36 }, (_, i) => {
+    const totalMinutes = (6 + Math.floor(i / 2)) * 60 + (i % 2) * 30;
+    const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+    const minutes = String(totalMinutes % 60).padStart(2, "0");
+    return `${hours}:${minutes}`;
+});
+
+const buildTimeOptions = (...extraTimes: (string | undefined)[]) => {
+    const set = new Set<string>(BASE_TIME_OPTIONS);
+    for (const t of extraTimes) {
+        const normalized = t?.slice(0, 5);
+        if (normalized) set.add(normalized);
+    }
+    return Array.from(set).sort();
+};
+
 const Field = ({ label, error, className = "", children }: { label: string; error?: FieldError; className?: string; children: ReactNode }) => (
     <label className={`${labelClass} min-w-0 ${className}`}>
         {label}
@@ -63,8 +80,8 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
         customVenueName: "",
         customCity: "",
         date: toDateVal(game.starts_at),
-        startTime: toTimeVal(game.starts_at),
-        endTime: toTimeVal(game.ends_at),
+        startTime: toTimeVal(game.starts_at).slice(0, 5),
+        endTime: toTimeVal(game.ends_at).slice(0, 5),
         spots: Math.max(1, game.max_players - 1),
         level: game.level,
         organizerName: game.organizer_name ?? "",
@@ -84,7 +101,9 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
 
     const selectedVenueId = watch("venueId");
     const isCustom = selectedVenueId === "__custom__";
-    const startTime = watch("startTime");
+    const watchedStart = watch("startTime");
+    const watchedEnd = watch("endTime");
+    const timeOptions = buildTimeOptions(toTimeVal(game.starts_at), toTimeVal(game.ends_at), watchedStart, watchedEnd);
 
     useEffect(() => {
         let cancelled = false;
@@ -175,6 +194,18 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
     });
 
     const mobileSafeInput = (hasError = false) => `${inputClass(hasError)} min-w-0 max-w-full`;
+    const timeSelectClass = (hasError = false) => `${mobileSafeInput(hasError)} cursor-pointer appearance-none pr-11`;
+
+    const chevronSvg = (
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="none"
+            className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-white/80"
+        >
+            <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
 
     return (
         <div className="mx-auto w-full max-w-6xl min-w-0 overflow-x-hidden px-4 pt-6 sm:px-8 sm:pt-8">
@@ -256,21 +287,34 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
 
                     <div className="grid min-w-0 grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
                         <Field label="Start" error={errors.startTime}>
-                            <input
-                                type="time"
-                                className={mobileSafeInput(!!errors.startTime)}
-                                {...register("startTime", { required: "Välj starttid" })}
-                            />
+                            <div className="relative w-full min-w-0">
+                                <select className={timeSelectClass(!!errors.startTime)} {...register("startTime", { required: "Välj starttid" })}>
+                                    {timeOptions.map((t) => (
+                                        <option key={t} value={t}>
+                                            {t}
+                                        </option>
+                                    ))}
+                                </select>
+                                {chevronSvg}
+                            </div>
                         </Field>
                         <Field label="Slut" error={errors.endTime}>
-                            <input
-                                type="time"
-                                className={mobileSafeInput(!!errors.endTime)}
-                                {...register("endTime", {
-                                    required: "Välj sluttid",
-                                    validate: (v) => v > startTime || "Sluttiden måste vara efter starttiden",
-                                })}
-                            />
+                            <div className="relative w-full min-w-0">
+                                <select
+                                    className={timeSelectClass(!!errors.endTime)}
+                                    {...register("endTime", {
+                                        required: "Välj sluttid",
+                                        validate: (v) => v > watchedStart || "Sluttiden måste vara efter starttiden",
+                                    })}
+                                >
+                                    {timeOptions.map((t) => (
+                                        <option key={t} value={t}>
+                                            {t}
+                                        </option>
+                                    ))}
+                                </select>
+                                {chevronSvg}
+                            </div>
                         </Field>
                         <Field label="Lediga platser" error={errors.spots} className="col-span-2 sm:col-span-1">
                             <input

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import { supabase } from "../lib/supabaseClient";
@@ -15,14 +15,6 @@ const startOfDay = (d: Date) => {
     return x.getTime();
 };
 
-// Returnerar dagens datum i lokal tid som "YYYY-MM-DD"
-const getLocalDateString = (d = new Date()) => {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
-};
-
 // Tolkar "YYYY-MM-DD" från <input type="date"> i lokal tid
 const parseDateInput = (value: string) => {
     const [year, month, day] = value.split("-").map(Number);
@@ -33,6 +25,7 @@ const parseDateInput = (value: string) => {
 export const HomePage = () => {
     const { profile } = useAuth();
     const navigate = useNavigate();
+    const dateInputRef = useRef<HTMLInputElement>(null);
 
     const [cities, setCities] = useState<string[]>([]);
     const [selectedCity, setSelectedCity] = useState<string | null>(null);
@@ -42,7 +35,8 @@ export const HomePage = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateString());
+    // Tom sträng = visa alla kommande dagar som standard
+    const [selectedDate, setSelectedDate] = useState<string>("");
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
     // Använd manuellt vald ort, annars profilens ort, annars "Alla Orter"
@@ -103,6 +97,17 @@ export const HomePage = () => {
 
         return true;
     });
+
+    const openDatePicker = () => {
+        const input = dateInputRef.current;
+        if (!input) return;
+        if (typeof input.showPicker === "function") {
+            input.showPicker();
+        } else {
+            input.focus();
+            input.click();
+        }
+    };
 
     return (
         <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] pb-16">
@@ -219,24 +224,52 @@ export const HomePage = () => {
                     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
                         <div className="flex flex-wrap items-end gap-4">
                             <div className="flex flex-col gap-1.5 text-sm font-bold text-white/85">
-                                <label htmlFor="home-calendar-filter">Datum</label>
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        id="home-calendar-filter"
-                                        type="date"
-                                        value={selectedDate}
-                                        onChange={(e) => setSelectedDate(e.target.value)}
-                                        className="h-11 rounded-xl border border-[#2A3655] bg-[#172241] px-3.5 text-sm font-bold text-white outline-none scheme-dark focus:border-[#8AB0E3]"
-                                    />
+                                <span id="home-calendar-label">Datum</span>
+                                <div className="relative flex h-11 min-w-44 items-center justify-between rounded-xl border border-[#2A3655] bg-[#172241] px-3.5 text-sm font-bold text-white transition focus-within:border-[#8AB0E3]">
+                                    <button
+                                        type="button"
+                                        aria-labelledby="home-calendar-label"
+                                        onClick={openDatePicker}
+                                        className="flex flex-1 items-center justify-between gap-3 text-left outline-none"
+                                    >
+                                        <span className={selectedDate ? "text-white" : "text-white/90"}>{selectedDate || "Alla dagar"}</span>
+                                        <svg
+                                            className="h-4 w-4 shrink-0 text-white/80"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="2.2"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            aria-hidden="true"
+                                        >
+                                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                            <line x1="16" y1="2" x2="16" y2="6" />
+                                            <line x1="8" y1="2" x2="8" y2="6" />
+                                            <line x1="3" y1="10" x2="21" y2="10" />
+                                        </svg>
+                                    </button>
+
                                     {selectedDate && (
                                         <button
                                             type="button"
+                                            aria-label="Rensa valt datum"
                                             onClick={() => setSelectedDate("")}
-                                            className="h-11 rounded-xl border border-[#2A3655] bg-[#172241] px-3 text-xs font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3] hover:text-white"
+                                            className="ml-2 inline-flex h-6 w-6 items-center justify-center rounded-md text-xs text-[#8AB0E3] transition hover:bg-white/10 hover:text-white"
                                         >
-                                            Alla dagar
+                                            ✕
                                         </button>
                                     )}
+
+                                    <input
+                                        ref={dateInputRef}
+                                        type="date"
+                                        tabIndex={-1}
+                                        aria-hidden="true"
+                                        value={selectedDate}
+                                        onChange={(e) => setSelectedDate(e.target.value)}
+                                        className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
+                                    />
                                 </div>
                             </div>
 

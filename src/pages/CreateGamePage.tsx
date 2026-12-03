@@ -14,6 +14,14 @@ const todayString = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+// Tider med 30 minuters intervall från 06:00 till 23:30
+const TIME_OPTIONS = Array.from({ length: 36 }, (_, i) => {
+    const totalMinutes = (6 + Math.floor(i / 2)) * 60 + (i % 2) * 30;
+    const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+    const minutes = String(totalMinutes % 60).padStart(2, "0");
+    return `${hours}:${minutes}`;
+});
+
 const CreateGamePage = () => {
     const { currentUser, profile, role } = useAuth();
     const navigate = useNavigate();
@@ -132,6 +140,7 @@ const CreateGamePage = () => {
         "h-14 w-full rounded-2xl border bg-[#1E2A47] px-5 text-lg text-white placeholder:text-[#A3AEC4] " +
         "outline-none transition focus:border-[#8AB0E3] focus:ring-4 focus:ring-[#8AB0E3]/25 [color-scheme:dark] " +
         (hasError ? "border-red-400" : "border-[#2A3655]");
+    const selectClass = (hasError: boolean) => inputClass(hasError) + " cursor-pointer appearance-none pr-12";
     const labelClass = "flex flex-col gap-3 text-lg font-bold text-white";
     const errorClass = "text-base font-medium text-red-300";
 
@@ -141,6 +150,21 @@ const CreateGamePage = () => {
         { value: "avc", label: "Avancerad" },
         { value: "alla", label: "Alla nivåer" },
     ];
+
+    const chevronSvg = (
+        <svg
+            className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/75"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M6 8l4 4 4-4" />
+        </svg>
+    );
 
     return (
         <div className="-mx-4 -mt-6 min-h-screen bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:-mx-6 lg:-mx-8">
@@ -182,7 +206,7 @@ const CreateGamePage = () => {
                             <div className="relative w-full">
                                 <select
                                     aria-label="Plats"
-                                    className={inputClass(!!errors.venueId) + " cursor-pointer appearance-none pr-12"}
+                                    className={selectClass(!!errors.venueId)}
                                     {...register("venueId", { required: "Välj en plats" })}
                                 >
                                     <option value="">Välj plats …</option>
@@ -199,18 +223,7 @@ const CreateGamePage = () => {
                                     ))}
                                     <option value="__custom__">Annan plats (skriv själv) …</option>
                                 </select>
-                                <svg
-                                    className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/75"
-                                    viewBox="0 0 20 20"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M6 8l4 4 4-4" />
-                                </svg>
+                                {chevronSvg}
                             </div>
                             {errors.venueId && <span className={errorClass}>{errors.venueId.message}</span>}
 
@@ -258,31 +271,49 @@ const CreateGamePage = () => {
                                 {errors.date && <span className={errorClass}>{errors.date.message}</span>}
                             </label>
 
-                            <label className={labelClass}>
-                                Start
-                                <input
-                                    type="time"
-                                    className={inputClass(!!errors.startTime)}
-                                    {...register("startTime", {
-                                        required: "Välj starttid",
-                                        validate: (value) => new Date(`${date}T${value}`) > new Date() || "Starttiden har redan passerat",
-                                    })}
-                                />
+                            <div className={labelClass}>
+                                <label htmlFor="start-time">Start</label>
+                                <div className="relative w-full">
+                                    <select
+                                        id="start-time"
+                                        className={selectClass(!!errors.startTime)}
+                                        {...register("startTime", {
+                                            required: "Välj starttid",
+                                            validate: (value) => new Date(`${date}T${value}`) > new Date() || "Starttiden har redan passerat",
+                                        })}
+                                    >
+                                        {TIME_OPTIONS.map((t) => (
+                                            <option key={t} value={t}>
+                                                {t}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {chevronSvg}
+                                </div>
                                 {errors.startTime && <span className={errorClass}>{errors.startTime.message}</span>}
-                            </label>
+                            </div>
 
-                            <label className={labelClass}>
-                                Slut
-                                <input
-                                    type="time"
-                                    className={inputClass(!!errors.endTime)}
-                                    {...register("endTime", {
-                                        required: "Välj sluttid",
-                                        validate: (value) => value > startTime || "Sluttiden måste vara efter starttiden",
-                                    })}
-                                />
+                            <div className={labelClass}>
+                                <label htmlFor="end-time">Slut</label>
+                                <div className="relative w-full">
+                                    <select
+                                        id="end-time"
+                                        className={selectClass(!!errors.endTime)}
+                                        {...register("endTime", {
+                                            required: "Välj sluttid",
+                                            validate: (value) => value > startTime || "Sluttiden måste vara efter starttiden",
+                                        })}
+                                    >
+                                        {TIME_OPTIONS.map((t) => (
+                                            <option key={t} value={t}>
+                                                {t}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {chevronSvg}
+                                </div>
                                 {errors.endTime && <span className={errorClass}>{errors.endTime.message}</span>}
-                            </label>
+                            </div>
 
                             <label className={labelClass}>
                                 Lediga platser

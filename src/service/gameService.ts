@@ -21,9 +21,9 @@ export type UpdateGameInput = {
     organizer_name?: string | null;
 };
 
-// Hämtar kommande spel i en ort, sorterade på tid (startsidan)
+// Hämtar kommande spel i en ort (eller i alla orter om city är tom), sorterade på tid
 export const getGames = async (city: string) => {
-    const { data, error } = await supabase
+    let query = supabase
         .from("games")
         .select(
             `
@@ -32,9 +32,15 @@ export const getGames = async (city: string) => {
       game_participants ( count )
     `,
         )
-        .eq("venues.city", city)
         .gte("starts_at", new Date().toISOString())
         .order("starts_at");
+
+    const cleanCity = city.trim();
+    if (cleanCity && cleanCity !== "Alla Orter") {
+        query = query.eq("venues.city", cleanCity);
+    }
+
+    const { data, error } = await query;
 
     if (error) console.log("Kunde inte hämta spel:", error);
     return (data ?? []) as unknown as Game[];
