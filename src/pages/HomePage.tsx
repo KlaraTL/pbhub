@@ -15,6 +15,21 @@ const startOfDay = (d: Date) => {
     return x.getTime();
 };
 
+// Returnerar dagens datum i lokal tid som "YYYY-MM-DD"
+const getLocalDateString = (d = new Date()) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+};
+
+// Tolkar "YYYY-MM-DD" från <input type="date"> i lokal tid
+const parseDateInput = (value: string) => {
+    const [year, month, day] = value.split("-").map(Number);
+    if (!year || !month || !day) return null;
+    return startOfDay(new Date(year, month - 1, day));
+};
+
 export const HomePage = () => {
     const { profile } = useAuth();
     const navigate = useNavigate();
@@ -27,7 +42,7 @@ export const HomePage = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    const [day, setDay] = useState("all");
+    const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateString());
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
     // Använd manuellt vald ort, annars profilens ort, annars "Alla Orter"
@@ -77,17 +92,13 @@ export const HomePage = () => {
         };
     }, [city]);
 
-    // 3. Filtrera spelen på dag och nivå
-    const today = startOfDay(new Date());
-    const tomorrow = today + 86400000;
+    // 3. Filtrera spelen på valt datum och nivå
+    const pickedDay = selectedDate ? parseDateInput(selectedDate) : null;
 
     const filteredGames = games.filter((game) => {
         const gameDay = startOfDay(new Date(game.starts_at));
-        const weekday = new Date(game.starts_at).getDay();
 
-        if (day === "today" && gameDay !== today) return false;
-        if (day === "tomorrow" && gameDay !== tomorrow) return false;
-        if (day === "weekend" && weekday !== 0 && weekday !== 6) return false;
+        if (pickedDay !== null && gameDay !== pickedDay) return false;
         if (level !== "all" && game.level !== level && game.level !== "alla") return false;
 
         return true;
@@ -203,37 +214,32 @@ export const HomePage = () => {
                     )}
                 </div>
 
-                {/* FILTER (Dag & Nivå) */}
+                {/* FILTER (Datum & Nivå) */}
                 {!isLoading && !errorMessage && (
                     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-                        <div className="flex flex-wrap gap-4">
-                            <label className="flex flex-col gap-1.5 text-sm font-bold text-white/85">
-                                Dag
-                                <div className="relative min-w-44">
-                                    <select
-                                        value={day}
-                                        onChange={(e) => setDay(e.target.value)}
-                                        className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-[#2A3655] bg-[#172241] pl-3.5 pr-11 text-sm font-bold text-white outline-none focus:border-[#8AB0E3]"
-                                    >
-                                        <option value="all">Alla dagar</option>
-                                        <option value="today">Idag</option>
-                                        <option value="tomorrow">Imorgon</option>
-                                        <option value="weekend">Helg</option>
-                                    </select>
-                                    <svg
-                                        className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/75"
-                                        viewBox="0 0 20 20"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        aria-hidden="true"
-                                    >
-                                        <path d="M6 8l4 4 4-4" />
-                                    </svg>
+                        <div className="flex flex-wrap items-end gap-4">
+                            <div className="flex flex-col gap-1.5 text-sm font-bold text-white/85">
+                                <label htmlFor="home-calendar-filter">Datum</label>
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        id="home-calendar-filter"
+                                        type="date"
+                                        value={selectedDate}
+                                        onChange={(e) => setSelectedDate(e.target.value)}
+                                        className="h-11 rounded-xl border border-[#2A3655] bg-[#172241] px-3.5 text-sm font-bold text-white outline-none scheme-dark focus:border-[#8AB0E3]"
+                                    />
+                                    {selectedDate && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedDate("")}
+                                            className="h-11 rounded-xl border border-[#2A3655] bg-[#172241] px-3 text-xs font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3] hover:text-white"
+                                        >
+                                            Alla dagar
+                                        </button>
+                                    )}
                                 </div>
-                            </label>
+                            </div>
+
                             <label className="flex flex-col gap-1.5 text-sm font-bold text-white/85">
                                 Nivå
                                 <div className="relative min-w-44">
@@ -278,13 +284,26 @@ export const HomePage = () => {
                 {!isLoading && !errorMessage && filteredGames.length === 0 && (
                     <div className="rounded-2xl border-2 border-dashed border-[#2A3655] bg-[#172241]/40 p-12 text-center">
                         <p className="text-lg font-extrabold text-white">Inga spel matchar just nu</p>
-                        <p className="mt-1 text-sm text-white/70">Prova ett annat filter eller en annan ort, eller skapa ett eget spel.</p>
-                        <Link
-                            to="/skapa-spel"
-                            className="mt-5 inline-block rounded-xl bg-[#8AB0E3] px-6 py-3 text-sm font-extrabold text-navy transition hover:brightness-105"
-                        >
-                            Skapa spel
-                        </Link>
+                        <p className="mt-1 text-sm text-white/70">
+                            Prova ett annat datum, en annan nivå eller en annan ort, eller skapa ett eget spel.
+                        </p>
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                            {selectedDate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedDate("")}
+                                    className="rounded-xl border border-[#2A3655] bg-[#172241] px-5 py-3 text-sm font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3] hover:text-white"
+                                >
+                                    Visa alla dagar
+                                </button>
+                            )}
+                            <Link
+                                to="/skapa-spel"
+                                className="inline-block rounded-xl bg-[#8AB0E3] px-6 py-3 text-sm font-extrabold text-navy transition hover:brightness-105"
+                            >
+                                Skapa spel
+                            </Link>
+                        </div>
                     </div>
                 )}
 
