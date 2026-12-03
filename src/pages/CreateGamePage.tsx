@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
+import { supabase } from "../lib/supabaseClient";
 import type { CreateGameFormData } from "../types/form.types";
 import { createGame, createVenue, getVenues } from "../service/gameService";
 import { pillClass } from "../style/formClasses";
@@ -22,10 +23,20 @@ const TIME_OPTIONS = Array.from({ length: 36 }, (_, i) => {
     return `${hours}:${minutes}`;
 });
 
+// Formaterar egen ort snyggt ("eskilstuna" -> "Eskilstuna", "upplands väsby" -> "Upplands Väsby")
+const formatCityName = (raw: string) =>
+    raw
+        .trim()
+        .replace(/\s+/g, " ")
+        .split(" ")
+        .map((part) => (part ? part[0].toLocaleUpperCase("sv-SE") + part.slice(1).toLocaleLowerCase("sv-SE") : ""))
+        .join(" ");
+
 const CreateGamePage = () => {
     const { currentUser, profile, role } = useAuth();
     const navigate = useNavigate();
     const [venues, setVenues] = useState<Venue[]>([]);
+    const [knownCities, setKnownCities] = useState<string[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const handleClose = () => {
@@ -57,16 +68,28 @@ const CreateGamePage = () => {
         },
     });
 
-    // Hämta platserna. Platserna i din egen ort hamnar först.
+    // Hämta platser och befintliga orter. Platserna i din egen ort hamnar först.
     useEffect(() => {
         let cancelled = false;
-        const city = profile?.city;
+        const userCityKey = profile?.city?.trim().toLocaleLowerCase("sv-SE");
 
         getVenues().then((data) => {
             if (cancelled) return;
             const list = Array.isArray(data) ? data : [];
-            setVenues([...list.filter((v) => v.city === city), ...list.filter((v) => v.city !== city)]);
+            setVenues([
+                ...list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") === userCityKey),
+                ...list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") !== userCityKey),
+            ]);
         });
+
+        supabase
+            .from("cities")
+            .select("name")
+            .then(({ data }) => {
+                if (!cancelled && data) {
+                    setKnownCities(data.map((c) => c.name.trim()).filter(Boolean));
+                }
+            });
 
         return () => {
             cancelled = true;
@@ -84,6 +107,23 @@ const CreateGamePage = () => {
     const date = useWatch({ control, name: "date" });
     const startTime = useWatch({ control, name: "startTime" });
 
+    // Gruppera platser per ort utan skiftläges- eller blankstegsdubbletter
+    const cityGroups = Array.from(
+        venues
+            .reduce((map, venue) => {
+                const cleanCity = venue.city.trim();
+                const key = cleanCity.toLocaleLowerCase("sv-SE");
+                const existing = map.get(key);
+                if (existing) {
+                    existing.venues.push(venue);
+                } else {
+                    map.set(key, { label: cleanCity, venues: [venue] });
+                }
+                return map;
+            }, new Map<string, { label: string; venues: Venue[] }>())
+            .values(),
+    );
+
     const onCreate: SubmitHandler<CreateGameFormData> = async (data) => {
         if (!currentUser) {
             setErrorMessage("Du måste vara inloggad för att skapa ett spel.");
@@ -95,12 +135,19 @@ const CreateGamePage = () => {
 
         if (data.venueId === "__custom__") {
             const customName = data.customVenueName?.trim() ?? "";
-            const customCity = data.customCity?.trim() ?? "";
+            const formattedInputCity = formatCityName(data.customCity ?? "");
+            const cityKey = formattedInputCity.toLocaleLowerCase("sv-SE");
+
+            // Återanvänd exakt ortnamn om orten redan finns i cities eller bland befintliga platser
+            const matchedExistingCity =
+                knownCities.find((c) => c.toLocaleLowerCase("sv-SE") === cityKey) ??
+                venues.find((v) => v.city.trim().toLocaleLowerCase("sv-SE") === cityKey)?.city.trim() ??
+                formattedInputCity;
 
             const { id: createdVenueId, error: venueError } = await createVenue({
                 name: customName,
-                area: customCity,
-                city: customCity,
+                area: matchedExistingCity,
+                city: matchedExistingCity,
             });
 
             if (venueError || !createdVenueId) {
@@ -210,15 +257,13 @@ const CreateGamePage = () => {
                                     {...register("venueId", { required: "Välj en plats" })}
                                 >
                                     <option value="">Välj plats …</option>
-                                    {[...new Set(venues.map((v) => v.city))].map((cityName) => (
-                                        <optgroup key={cityName} label={cityName}>
-                                            {venues
-                                                .filter((v) => v.city === cityName)
-                                                .map((v) => (
-                                                    <option key={v.id} value={v.id}>
-                                                        {v.name}, {v.area}
-                                                    </option>
-                                                ))}
+                                    {cityGroups.map((group) => (
+                                        <optgroup key={group.label} label={group.label}>
+                                            {group.venues.map((v) => (
+                                                <option key={v.id} value={v.id}>
+                                                    {v.name}, {v.area}
+                                                </option>
+                                            ))}
                                         </optgroup>
                                     ))}
                                     <option value="__custom__">Annan plats (skriv själv) …</option>

@@ -17,7 +17,7 @@ export const getVenuesInCity = async (city: string) => {
         .order("starts_at", { referencedTable: "games" });
 
     if (cleanCity) {
-        query = query.eq("city", cleanCity);
+        query = query.ilike("city", cleanCity);
     }
 
     const { data, error } = await query;

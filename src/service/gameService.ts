@@ -21,8 +21,38 @@ export type UpdateGameInput = {
     organizer_name?: string | null;
 };
 
+// Formaterar ortnamn konsekvent ("lund " -> "Lund", "upplands väsby" -> "Upplands Väsby")
+const formatCityName = (raw: string) =>
+    raw
+        .trim()
+        .replace(/\s+/g, " ")
+        .split(" ")
+        .map((part) => (part ? part[0].toLocaleUpperCase("sv-SE") + part.slice(1).toLocaleLowerCase("sv-SE") : ""))
+        .join(" ");
+
 // Hämtar kommande spel i en ort (eller i alla orter om city är tom), sorterade på tid
 export const getGames = async (city: string) => {
+    const cleanCity = city.trim();
+    const hasCityFilter = Boolean(cleanCity && cleanCity !== "Alla Orter");
+    const targetCityKey = cleanCity.toLocaleLowerCase("sv-SE");
+
+    let matchingVenueIds: string[] | null = null;
+    if (hasCityFilter) {
+        const { data: matchingVenues, error: venueError } = await supabase.from("venues").select("id, city");
+
+        if (venueError) {
+            console.log("Kunde inte filtrera platser på ort:", venueError);
+        } else {
+            matchingVenueIds = (matchingVenues ?? [])
+                .filter((v) => (v.city ?? "").trim().toLocaleLowerCase("sv-SE") === targetCityKey)
+                .map((v) => v.id);
+
+            if (matchingVenueIds.length === 0) {
+                return [] as Game[];
+            }
+        }
+    }
+
     let query = supabase
         .from("games")
         .select(
@@ -35,9 +65,8 @@ export const getGames = async (city: string) => {
         .gte("starts_at", new Date().toISOString())
         .order("starts_at");
 
-    const cleanCity = city.trim();
-    if (cleanCity && cleanCity !== "Alla Orter") {
-        query = query.eq("venues.city", cleanCity);
+    if (matchingVenueIds) {
+        query = query.in("venue_id", matchingVenueIds);
     }
 
     const { data, error } = await query;
@@ -90,17 +119,26 @@ export const getVenues = async (): Promise<VenueOption[]> => {
     return (data ?? []) as VenueOption[];
 };
 
-// Skapar en ny plats (och lägger till orten i cities om den saknas) och returnerar dess id
+// Skapar en ny plats (och lägger till orten i cities om den saknas, utan skiftlägesdubbletter)
 export const createVenue = async (venue: { name: string; area: string; city: string; type?: string; price?: string | null }) => {
-    const cleanCity = venue.city.trim();
-    const cleanArea = venue.area.trim() || cleanCity;
+    const formattedCity = formatCityName(venue.city);
+    const cleanArea = venue.area.trim() || formattedCity;
     const cleanName = venue.name.trim();
 
-    // Säkerställ att orten finns i cities-tabellen innan vi skapar platsen
-    const { error: cityError } = await supabase.from("cities").upsert({ name: cleanCity }, { onConflict: "name", ignoreDuplicates: true });
+    // Kontrollera om orten redan finns i cities (oavsett versaler/gemener)
+    const { data: existingCities, error: lookupError } = await supabase.from("cities").select("name").ilike("name", formattedCity);
 
-    if (cityError) {
-        return { id: undefined, error: cityError };
+    if (lookupError) {
+        return { id: undefined, error: lookupError };
+    }
+
+    const canonicalCity = existingCities?.[0]?.name.trim() || formattedCity;
+
+    if (!existingCities || existingCities.length === 0) {
+        const { error: cityError } = await supabase.from("cities").insert({ name: canonicalCity });
+        if (cityError) {
+            return { id: undefined, error: cityError };
+        }
     }
 
     const { data, error } = await supabase
@@ -108,7 +146,7 @@ export const createVenue = async (venue: { name: string; area: string; city: str
         .insert({
             name: cleanName,
             area: cleanArea,
-            city: cleanCity,
+            city: canonicalCity,
             type: venue.type ?? "Inomhus",
             price: venue.price?.trim() || null,
         })
@@ -174,10 +212,11 @@ export const getMyGames = async (userId: string) => {
 
 // Hämtar spelarna i en ort. Bara inloggade får läsa profiler, enligt regeln i databasen.
 export const getPlayersInCity = async (city: string) => {
+    const cleanCity = city.trim();
     const { data, error } = await supabase
         .from("profiles")
         .select("id, username, level, city, role, avatar_url")
-        .eq("city", city)
+        .ilike("city", cleanCity)
         .order("username");
 
     if (error) console.log("Kunde inte hämta spelare:", error);

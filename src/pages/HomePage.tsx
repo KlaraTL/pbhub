@@ -22,6 +22,16 @@ const parseDateInput = (value: string) => {
     return startOfDay(new Date(year, month - 1, day));
 };
 
+const normalizeCities = (list: string[]) =>
+    Array.from(
+        new Map(
+            list
+                .map((c) => c.trim())
+                .filter(Boolean)
+                .map((name) => [name.toLocaleLowerCase("sv-SE"), name]),
+        ).values(),
+    );
+
 export const HomePage = () => {
     const { profile } = useAuth();
     const navigate = useNavigate();
@@ -40,21 +50,36 @@ export const HomePage = () => {
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
     // Använd manuellt vald ort, annars profilens ort, annars "Alla Orter"
-    const city = selectedCity ?? profile?.city ?? "Alla Orter";
+    const rawCity = (selectedCity ?? profile?.city ?? "Alla Orter").trim() || "Alla Orter";
     const level = selectedLevel ?? profile?.level ?? "all";
 
-    // Se till att aktiv ort alltid finns med i dropdownen
-    const cityOptions = Array.from(new Set([...cities, city]));
+    // Håll "Alla Orter" överst och övriga orter deduplicerade i svensk bokstavsordning
+    const mergedCities = normalizeCities([...cities, rawCity]);
+    const matchedCity =
+        mergedCities.find((c) => c.toLocaleLowerCase("sv-SE") === rawCity.toLocaleLowerCase("sv-SE")) ?? rawCity;
+    const city = matchedCity;
+
+    const otherCities = mergedCities
+        .filter((c) => c.toLocaleLowerCase("sv-SE") !== "alla orter")
+        .sort((a, b) => a.localeCompare(b, "sv-SE"));
+
+    const cityOptions = ["Alla Orter", ...otherCities];
 
     // 1. Hämta orter i bokstavsordning
     useEffect(() => {
+        let cancelled = false;
         supabase
             .from("cities")
             .select("name")
             .order("name")
             .then(({ data }) => {
-                if (data) setCities(data.map((c) => c.name));
+                if (!cancelled && data) {
+                    setCities(normalizeCities(data.map((c) => c.name)));
+                }
             });
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     // 2. Hämta kommande spel när vald ort ändras
