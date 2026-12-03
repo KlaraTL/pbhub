@@ -2,7 +2,13 @@ import type { Profile } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import type { Game, GameDetails, MyGame } from "../types/game.types";
 
-export type VenueOption = { id: string; name: string; area: string; city: string };
+export type VenueOption = {
+    id: string;
+    name: string;
+    area: string;
+    city: string;
+    price?: string | null;
+};
 
 export type UpdateGameInput = {
     venue_id: string;
@@ -72,14 +78,14 @@ export const leaveGame = async (gameId: string, userId: string): Promise<void> =
 
 // Alla platser, till listan i formuläret
 export const getVenues = async (): Promise<VenueOption[]> => {
-    const { data, error } = await supabase.from("venues").select("id, name, area, city").order("city").order("name");
+    const { data, error } = await supabase.from("venues").select("id, name, area, city, price").order("city").order("name");
 
     if (error) console.log("Kunde inte hämta platser:", error);
     return (data ?? []) as VenueOption[];
 };
 
 // Skapar en ny plats (och lägger till orten i cities om den saknas) och returnerar dess id
-export const createVenue = async (venue: { name: string; area: string; city: string; type?: string }) => {
+export const createVenue = async (venue: { name: string; area: string; city: string; type?: string; price?: string | null }) => {
     const cleanCity = venue.city.trim();
     const cleanArea = venue.area.trim() || cleanCity;
     const cleanName = venue.name.trim();
@@ -98,11 +104,18 @@ export const createVenue = async (venue: { name: string; area: string; city: str
             area: cleanArea,
             city: cleanCity,
             type: venue.type ?? "Inomhus",
+            price: venue.price?.trim() || null,
         })
         .select("id")
         .single();
 
     return { id: data?.id as string | undefined, error };
+};
+
+// Uppdaterar bankostnaden på en befintlig plats
+export const updateVenuePrice = async (venueId: string, price: string | null) => {
+    const { error } = await supabase.from("venues").update({ price }).eq("id", venueId);
+    return { error };
 };
 
 // Skapar ett spel och returnerar det nya spelets id
@@ -127,6 +140,7 @@ export const updateGame = async (gameId: string, updates: UpdateGameInput) => {
 
     return { id: data?.id as string | undefined, error };
 };
+
 export const deleteGame = async (gameId: string) => {
     const { error } = await supabase.from("games").delete().eq("id", gameId);
 
@@ -154,7 +168,11 @@ export const getMyGames = async (userId: string) => {
 
 // Hämtar spelarna i en ort. Bara inloggade får läsa profiler, enligt regeln i databasen.
 export const getPlayersInCity = async (city: string) => {
-    const { data, error } = await supabase.from("profiles").select("id, username, level, city, role").eq("city", city).order("username");
+    const { data, error } = await supabase
+        .from("profiles")
+        .select("id, username, level, city, role, avatar_url")
+        .eq("city", city)
+        .order("username");
 
     if (error) console.log("Kunde inte hämta spelare:", error);
     return (data ?? []) as Profile[];

@@ -9,7 +9,7 @@ export interface Message {
 
 export interface ConversationItem {
     id: string;
-    other: { id: string; username: string };
+    other: { id: string; username: string; avatar_url?: string | null };
     lastMessage: Message | null;
     unread: number;
 }

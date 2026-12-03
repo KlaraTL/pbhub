@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { Link } from "react-router-dom";
 import type { UpdateProfileFormData } from "../types/form.types";
@@ -6,12 +6,16 @@ import { supabase } from "../lib/supabaseClient";
 import useAuth from "../hooks/useAuth";
 import HeroBackgroundSmall from "./partials/HeroBackgroundSmall";
 
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
+
 const ProfilePage = () => {
     const { currentUser, profile, refreshProfile } = useAuth();
     const [cities, setCities] = useState<{ name: string }[]>([]);
     const [message, setMessage] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [showPasswordFields, setShowPasswordFields] = useState(false);
+    const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+    const [avatarLoadError, setAvatarLoadError] = useState(false);
 
     const {
         handleSubmit,
@@ -42,6 +46,56 @@ const ProfilePage = () => {
                 if (data) setCities(data);
             });
     }, []);
+
+    const handleAvatarChange = async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+
+        if (!file || !currentUser) return;
+        setMessage(null);
+        setErrorMessage(null);
+
+        if (!file.type.startsWith("image/")) {
+            setErrorMessage("Välj en bildfil (t.ex. JPG, PNG eller WebP).");
+            return;
+        }
+
+        if (file.size > MAX_AVATAR_BYTES) {
+            setErrorMessage("Profilbilden får vara max 2 MB.");
+            return;
+        }
+
+        setIsUploadingAvatar(true);
+
+        try {
+            const rawExt = file.name.split(".").pop()?.toLowerCase() || "jpg";
+            const ext = rawExt.replace(/[^a-z0-9]/g, "") || "jpg";
+            const filePath = `${currentUser.id}/avatar.${ext}`;
+
+            const { error: uploadError } = await supabase.storage.from("avatars").upload(filePath, file, { upsert: true, contentType: file.type });
+
+            if (uploadError) {
+                setErrorMessage(uploadError.message);
+                return;
+            }
+
+            const { data: publicUrlData } = supabase.storage.from("avatars").getPublicUrl(filePath);
+            const cacheBustedUrl = `${publicUrlData.publicUrl}?t=${Date.now()}`;
+
+            const { error: updateError } = await supabase.from("profiles").update({ avatar_url: cacheBustedUrl }).eq("id", currentUser.id);
+
+            if (updateError) {
+                setErrorMessage(updateError.message);
+                return;
+            }
+
+            setAvatarLoadError(false);
+            await refreshProfile();
+            setMessage("Profilbilden är uppdaterad.");
+        } finally {
+            setIsUploadingAvatar(false);
+        }
+    };
 
     const onUpdate: SubmitHandler<UpdateProfileFormData> = async (formData) => {
         if (!currentUser) return;
@@ -107,6 +161,7 @@ const ProfilePage = () => {
     }
 
     const displayUsername = profile.username?.trim() || "Spelare";
+    const avatarUrl = !avatarLoadError && profile.avatar_url?.trim() ? profile.avatar_url.trim() : null;
 
     return (
         <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] pb-16">
@@ -114,11 +169,20 @@ const ProfilePage = () => {
             <section className="relative overflow-hidden">
                 <HeroBackgroundSmall />
 
-                {/* LAGER 2: initial, namn och etiketter ovanpå headern */}
+                {/* LAGER 2: avatar/initial, namn och etiketter ovanpå headern */}
                 <div className="relative mx-auto flex max-w-6xl items-center gap-6 px-4 pb-32 pt-10 sm:px-8">
-                    <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-ball text-4xl font-extrabold text-navy ring-8 ring-white/15 sm:h-32 sm:w-32 sm:text-5xl">
-                        {displayUsername.charAt(0).toUpperCase()}
-                    </span>
+                    {avatarUrl ? (
+                        <img
+                            src={avatarUrl}
+                            alt={displayUsername}
+                            onError={() => setAvatarLoadError(true)}
+                            className="h-24 w-24 shrink-0 rounded-full object-cover ring-8 ring-white/15 sm:h-32 sm:w-32"
+                        />
+                    ) : (
+                        <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-ball text-4xl font-extrabold text-navy ring-8 ring-white/15 sm:h-32 sm:w-32 sm:text-5xl">
+                            {displayUsername.charAt(0).toUpperCase()}
+                        </span>
+                    )}
                     <div className="min-w-0">
                         <h1 className="truncate text-4xl font-extrabold tracking-tight text-white sm:text-6xl">{displayUsername}</h1>
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -136,6 +200,19 @@ const ProfilePage = () => {
                 <div className="rounded-[28px] border border-[#2A3655] bg-[#172241] p-8 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:p-10">
                     {message && <p className="mb-6 rounded-xl bg-green-500/15 p-3.5 text-sm font-semibold text-green-300">{message}</p>}
                     {errorMessage && <p className="mb-6 rounded-xl bg-red-500/15 p-3.5 text-sm font-semibold text-red-300">{errorMessage}</p>}
+
+                    {/* Profilbild */}
+                    <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-[#2A3655] bg-[#1E2A47]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <p className="text-sm font-bold text-white">Profilbild</p>
+                            <p className="text-xs text-[#A3AEC4]">Visas på din profil och i appen (max 2 MB).</p>
+                        </div>
+
+                        <label className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-[#2A3655] bg-[#172241] px-4 text-sm font-bold text-white transition hover:border-[#8AB0E3]">
+                            <span>{isUploadingAvatar ? "Laddar upp …" : avatarUrl ? "Byt profilbild" : "Ladda upp bild"}</span>
+                            <input type="file" accept="image/*" disabled={isUploadingAvatar} onChange={handleAvatarChange} className="sr-only" />
+                        </label>
+                    </div>
 
                     <form onSubmit={handleSubmit(onUpdate)} className="flex flex-col gap-6" noValidate>
                         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">

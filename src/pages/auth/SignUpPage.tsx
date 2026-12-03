@@ -43,7 +43,7 @@ const SignupPage = () => {
         const matchedCity = cities.find((c) => c.name.toLowerCase() === rawCity.toLowerCase())?.name;
         const city = matchedCity ?? rawCity.charAt(0).toUpperCase() + rawCity.slice(1);
 
-        const { error } = await signup(formData.email, formData.password, formData.firstName.trim(), city, formData.level);
+        const { error } = await signup(formData.email, formData.password, formData.username.trim(), city, formData.level);
 
         if (error) {
             setErrorMessage(error.message);
@@ -91,13 +91,13 @@ const SignupPage = () => {
 
                 <form onSubmit={handleSubmit(onSignup)} className="flex flex-col gap-5 sm:gap-6" noValidate>
                     <label className={labelClass}>
-                        Förnamn
+                        Användarnamn
                         <input
-                            autoComplete="given-name"
-                            className={inputClass(!!errors.firstName)}
-                            {...register("firstName", { required: "Skriv ditt förnamn" })}
+                            autoComplete="username"
+                            className={inputClass(!!errors.username)}
+                            {...register("username", { required: "Skriv ditt användarnamn" })}
                         />
-                        {errors.firstName && <span className="text-sm font-medium text-red-300 sm:text-base">{errors.firstName.message}</span>}
+                        {errors.username && <span className="text-sm font-medium text-red-300 sm:text-base">{errors.username.message}</span>}
                     </label>
 
                     <label className={labelClass}>

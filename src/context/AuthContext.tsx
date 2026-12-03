@@ -5,6 +5,7 @@ export interface Profile {
     id: string;
     username: string;
     last_name?: string | null;
+    avatar_url?: string | null;
     level: "nyb" | "med" | "avc";
     city: string;
     role: "player" | "admin";

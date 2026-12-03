@@ -32,6 +32,35 @@ const LEVEL_ORDER: Record<string, number> = { nyb: 1, med: 2, avc: 3 };
 
 const isValidTab = (value: string | null): value is Tab => value === "venues" || value === "games" || value === "players" || value === "coaches";
 
+const fullName = (p: Profile) => `${p.username ?? ""} ${p.last_name ?? ""}`.trim();
+
+const initials = (name: string) =>
+    name
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase();
+
+const PlayerAvatar = ({ name, src }: { name: string; src?: string | null }) => {
+    const [failed, setFailed] = useState(false);
+    const cleanSrc = !failed && src?.trim() ? src.trim() : null;
+
+    if (cleanSrc) {
+        return (
+            <img src={cleanSrc} alt={name || "Spelare"} onError={() => setFailed(true)} className="h-14 w-14 shrink-0 rounded-full object-cover" />
+        );
+    }
+
+    return (
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#2A3655] text-lg font-extrabold text-[#8AB0E3]">
+            {initials(name) || "?"}
+        </span>
+    );
+};
+
 const ExplorePage = () => {
     const { currentUser, profile } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -315,18 +344,6 @@ const ExplorePage = () => {
         }`,
     }[activeTab];
 
-    const fullName = (p: Profile) => `${p.username ?? ""} ${p.last_name ?? ""}`.trim();
-
-    const initials = (name: string) =>
-        name
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean)
-            .map((w) => w[0])
-            .slice(0, 2)
-            .join("")
-            .toUpperCase();
-
     return (
         <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:px-6 lg:px-8">
             <div className="mx-auto max-w-4xl">
@@ -490,9 +507,7 @@ const ExplorePage = () => {
                                                     key={p.id}
                                                     className="flex items-center gap-4 rounded-2xl border border-[#2A3655] bg-[#172241] p-4"
                                                 >
-                                                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#2A3655] text-lg font-extrabold text-[#8AB0E3]">
-                                                        {initials(displayName)}
-                                                    </span>
+                                                    <PlayerAvatar key={p.avatar_url || p.id} name={displayName} src={p.avatar_url} />
                                                     <div className="min-w-0 flex-1">
                                                         <p className="truncate text-lg font-bold">{displayName}</p>
                                                         <div className="mt-1 flex flex-wrap items-center gap-2">

@@ -6,15 +6,50 @@ import useAuth from "../hooks/useAuth";
 import { getConversations, getMessages, markAsRead, sendMessage } from "../service/chatService";
 import { supabase } from "../lib/supabaseClient";
 
-const initials = (name: string) =>
-    name
-        .split(" ")
+const initials = (name?: string | null) => {
+    const clean = (name ?? "").trim();
+    if (!clean) return "?";
+    return clean
+        .split(/\s+/)
         .map((w) => w[0])
         .slice(0, 2)
         .join("")
         .toUpperCase();
+};
 
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
+
+const ChatAvatar = ({
+    name,
+    src,
+    sizeClass,
+}: {
+    name?: string | null;
+    src?: string | null;
+    sizeClass: string;
+}) => {
+    const [failed, setFailed] = useState(false);
+    const cleanSrc = !failed && src?.trim() ? src.trim() : null;
+
+    if (cleanSrc) {
+        return (
+            <img
+                src={cleanSrc}
+                alt={name?.trim() || "Profilbild"}
+                onError={() => setFailed(true)}
+                className={`${sizeClass} shrink-0 rounded-full object-cover`}
+            />
+        );
+    }
+
+    return (
+        <span
+            className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-[#2A3655] font-bold text-[#8AB0E3]`}
+        >
+            {initials(name)}
+        </span>
+    );
+};
 
 const ChatPage = () => {
     const { id: conversationId } = useParams();
@@ -76,17 +111,14 @@ const ChatPage = () => {
                     const newMessage = payload.new as Message;
                     setMessageResult((prev) => {
                         const list = prev?.id === conversationId ? prev.data : [];
-                        // Lägg bara till om det inte redan finns, t.ex. ditt eget meddelande
                         if (list.some((m) => m.id === newMessage.id)) return prev;
                         return { id: conversationId, data: [...list, newMessage] };
                     });
-                    // Meddelanden från den andra markeras som lästa direkt, eftersom chatten är öppen
                     if (newMessage.sender_id !== myId) markAsRead(conversationId, myId);
                 },
             )
             .subscribe();
 
-        // Sluta lyssna när man lämnar konversationen
         return () => {
             supabase.removeChannel(channel);
         };
@@ -111,10 +143,12 @@ const ChatPage = () => {
                 return { id: conversationId, data: [...list, message] };
             });
             setText("");
-            loadConversations(); // uppdatera senaste meddelandet i listan
+            loadConversations();
         }
         setIsSending(false);
     };
+
+    const otherWithAvatar = active?.other as (ConversationItem["other"] & { avatar_url?: string | null }) | undefined;
 
     return (
         <div className="min-h-dvh bg-[#0F1830] px-4 pb-10 pt-5 text-white sm:px-6 sm:pb-16 sm:pt-10">
@@ -143,33 +177,39 @@ const ChatPage = () => {
                                 <p className="mt-2 text-sm text-[#A3AEC4]">Hitta en spelare under Utforska och tryck på Skriv.</p>
                             </div>
                         ) : (
-                            conversations.map((c) => (
-                                <Link
-                                    key={c.id}
-                                    to={`/chat/${c.id}`}
-                                    className={
-                                        "flex items-center gap-3 border-b border-[#2A3655] p-4 hover:bg-white/5 " +
-                                        (c.id === conversationId ? "bg-white/10" : "")
-                                    }
-                                >
-                                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2A3655] font-bold text-[#8AB0E3]">
-                                        {initials(c.other.username)}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate font-bold">{c.other.username}</span>
-                                        <span className="block truncate text-sm text-[#A3AEC4]">
-                                            {c.lastMessage
-                                                ? (c.lastMessage.sender_id === myId ? "Du: " : "") + c.lastMessage.body
-                                                : "Ny konversation"}
+                            conversations.map((c) => {
+                                const otherItem = c.other as ConversationItem["other"] & { avatar_url?: string | null };
+                                return (
+                                    <Link
+                                        key={c.id}
+                                        to={`/chat/${c.id}`}
+                                        className={
+                                            "flex items-center gap-3 border-b border-[#2A3655] p-4 hover:bg-white/5 " +
+                                            (c.id === conversationId ? "bg-white/10" : "")
+                                        }
+                                    >
+                                        <ChatAvatar
+                                            key={otherItem.avatar_url || otherItem.id}
+                                            name={otherItem.username}
+                                            src={otherItem.avatar_url}
+                                            sizeClass="h-11 w-11"
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate font-bold">{otherItem.username}</span>
+                                            <span className="block truncate text-sm text-[#A3AEC4]">
+                                                {c.lastMessage
+                                                    ? (c.lastMessage.sender_id === myId ? "Du: " : "") + c.lastMessage.body
+                                                    : "Ny konversation"}
+                                            </span>
                                         </span>
-                                    </span>
-                                    {c.unread > 0 && (
-                                        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-red-600 px-2 text-xs font-bold">
-                                            {c.unread}
-                                        </span>
-                                    )}
-                                </Link>
-                            ))
+                                        {c.unread > 0 && (
+                                            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-red-600 px-2 text-xs font-bold">
+                                                {c.unread}
+                                            </span>
+                                        )}
+                                    </Link>
+                                );
+                            })
                         )}
                     </nav>
 
@@ -187,10 +227,15 @@ const ChatPage = () => {
                                 >
                                     ←
                                 </Link>
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2A3655] font-bold text-[#8AB0E3]">
-                                    {active ? initials(active.other.username) : ""}
-                                </span>
-                                <span className="truncate font-bold">{active?.other.username ?? ""}</span>
+                                {active && (
+                                    <ChatAvatar
+                                        key={otherWithAvatar?.avatar_url || otherWithAvatar?.id}
+                                        name={otherWithAvatar?.username}
+                                        src={otherWithAvatar?.avatar_url}
+                                        sizeClass="h-10 w-10"
+                                    />
+                                )}
+                                <span className="truncate font-bold">{otherWithAvatar?.username ?? ""}</span>
                             </header>
 
                             {/* Meddelandena */}

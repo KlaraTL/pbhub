@@ -3,12 +3,12 @@ import { useForm, type FieldError, type SubmitHandler, type UseFormRegisterRetur
 import useAuth from "../hooks/useAuth";
 import type { GameDetails } from "../types/game.types";
 import type { EditForm } from "../types/form.types";
-import { createVenue, getVenues, updateGame, type VenueOption } from "../service/gameService";
+import { createVenue, getVenues, updateGame, updateVenuePrice, type VenueOption } from "../service/gameService";
 import { LEVELS, toDateVal, toTimeVal } from "../utils/gameFormat";
 import { errClass, inputClass, labelClass, pillClass } from "../style/formClasses";
 
 const Field = ({ label, error, className = "", children }: { label: string; error?: FieldError; className?: string; children: ReactNode }) => (
-    <label className={`${labelClass} ${className}`}>
+    <label className={`${labelClass} min-w-0 ${className}`}>
         {label}
         {children}
         {error && <span className={errClass}>{error.message}</span>}
@@ -24,9 +24,9 @@ const RadioPills = ({
     options: readonly { value: string; label: string }[];
     registration: UseFormRegisterReturn;
 }) => (
-    <fieldset>
+    <fieldset className="min-w-0">
         <legend className="mb-3 text-lg font-bold">{legend}</legend>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2.5 sm:gap-3">
             {options.map((o) => (
                 <label key={o.value} className="cursor-pointer">
                     <input type="radio" value={o.value} className="peer sr-only" {...registration} />
@@ -51,33 +51,39 @@ type Props = {
 
 const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
     const { profile } = useAuth();
-    const [venues, setVenues] = useState<VenueOption[]>([]);
+    const [venues, setVenues] = useState<VenueOption[] | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
 
     const minSpots = Math.max(1, game.game_participants.length - 1);
+
+    const buildFormValues = (): EditForm => ({
+        form: game.form,
+        venueId: game.venue_id ? String(game.venue_id) : "",
+        venuePrice: game.venues?.price ?? "",
+        customVenueName: "",
+        customCity: "",
+        date: toDateVal(game.starts_at),
+        startTime: toTimeVal(game.starts_at),
+        endTime: toTimeVal(game.ends_at),
+        spots: Math.max(1, game.max_players - 1),
+        level: game.level,
+        organizerName: game.organizer_name ?? "",
+        about: game.about ?? "",
+    });
 
     const {
         register,
         handleSubmit,
         watch,
+        reset,
+        setValue,
         formState: { errors, isSubmitting },
     } = useForm<EditForm>({
-        defaultValues: {
-            form: game.form,
-            venueId: game.venue_id ?? "",
-            customVenueName: "",
-            customCity: "",
-            date: toDateVal(game.starts_at),
-            startTime: toTimeVal(game.starts_at),
-            endTime: toTimeVal(game.ends_at),
-            spots: Math.max(1, game.max_players - 1),
-            level: game.level,
-            organizerName: game.organizer_name ?? "",
-            about: game.about ?? "",
-        },
+        defaultValues: buildFormValues(),
     });
 
-    const isCustom = watch("venueId") === "__custom__";
+    const selectedVenueId = watch("venueId");
+    const isCustom = selectedVenueId === "__custom__";
     const startTime = watch("startTime");
 
     useEffect(() => {
@@ -86,25 +92,62 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
         getVenues().then((data) => {
             if (cancelled) return;
             const list = Array.isArray(data) ? data : [];
-            setVenues([...list.filter((v) => v.city === city), ...list.filter((v) => v.city !== city)]);
+            const sorted = [...list.filter((v) => v.city === city), ...list.filter((v) => v.city !== city)];
+
+            if (game.venue_id && !sorted.some((v) => String(v.id) === String(game.venue_id))) {
+                sorted.unshift({
+                    id: String(game.venue_id),
+                    name: game.venues?.name ?? "Vald plats",
+                    area: game.venues?.area ?? "",
+                    city: game.venues?.city ?? city ?? "",
+                    price: game.venues?.price ?? null,
+                });
+            }
+
+            setVenues(sorted);
+            reset(buildFormValues());
         });
         return () => {
             cancelled = true;
         };
-    }, [profile?.city]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [game.id, game.venue_id, profile?.city]);
+
+    const handleVenueChange = (nextVenueId: string) => {
+        if (nextVenueId === "__custom__") {
+            setValue("venuePrice", "");
+            return;
+        }
+        const matched = venues?.find((v) => String(v.id) === nextVenueId);
+        if (matched) {
+            setValue("venuePrice", matched.price ?? "");
+        }
+    };
 
     const onSubmit: SubmitHandler<EditForm> = async (data) => {
         setSaveError(null);
+        const cleanPrice = data.venuePrice.trim() || null;
 
-        let venueId = data.venueId || game.venue_id;
+        let venueId = data.venueId || String(game.venue_id);
         if (data.venueId === "__custom__") {
             const city = data.customCity.trim();
-            const { id: createdId, error } = await createVenue({ name: data.customVenueName.trim(), area: city, city });
+            const { id: createdId, error } = await createVenue({
+                name: data.customVenueName.trim(),
+                area: city,
+                city,
+                price: cleanPrice,
+            });
             if (error || !createdId) {
                 setSaveError(error?.message ?? "Kunde inte spara den egna platsen.");
                 return;
             }
-            venueId = createdId;
+            venueId = String(createdId);
+        } else {
+            const { error: priceError } = await updateVenuePrice(venueId, cleanPrice);
+            if (priceError) {
+                setSaveError(priceError.message ?? "Kunde inte uppdatera bankostnaden.");
+                return;
+            }
         }
 
         const { error } = await updateGame(game.id, {
@@ -125,47 +168,76 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
         await onSaved();
     };
 
-    return (
-        <div className="mx-auto max-w-6xl min-w-0 px-6 pt-8 sm:px-8">
-            <div className="rounded-[28px] border border-[#2A3655] bg-[#172241] p-7 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:p-10">
-                <h2 className="mb-6 text-2xl font-extrabold">Redigera spelet</h2>
-                {saveError && <p className="mb-6 rounded-2xl bg-red-500/15 p-4 font-semibold text-red-300">{saveError}</p>}
+    const venueList = venues ?? [];
+    const venueField = register("venueId", {
+        required: "Välj en plats",
+        onChange: (e) => handleVenueChange(e.target.value),
+    });
 
-                <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-7" noValidate>
+    const mobileSafeInput = (hasError = false) => `${inputClass(hasError)} min-w-0 max-w-full`;
+
+    return (
+        <div className="mx-auto w-full max-w-6xl min-w-0 overflow-x-hidden px-4 pt-6 sm:px-8 sm:pt-8">
+            <div className="w-full min-w-0 rounded-3xl border border-[#2A3655] bg-[#172241] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:rounded-[28px] sm:p-10">
+                <h2 className="mb-5 text-2xl font-extrabold sm:mb-6">Redigera spelet</h2>
+                {saveError && <p className="mb-5 rounded-2xl bg-red-500/15 p-4 font-semibold text-red-300 sm:mb-6">{saveError}</p>}
+
+                <form onSubmit={handleSubmit(onSubmit)} className="flex min-w-0 flex-col gap-5 sm:gap-7" noValidate>
                     <RadioPills legend="Spelform" options={FORMS} registration={register("form")} />
 
-                    <div className="flex flex-col gap-3">
+                    <div className="flex min-w-0 flex-col gap-3">
                         <Field label="Plats" error={errors.venueId}>
-                            <select className={inputClass(!!errors.venueId)} {...register("venueId", { required: "Välj en plats" })}>
-                                <option value="">Välj plats …</option>
-                                {[...new Set(venues.map((v) => v.city))].map((city) => (
-                                    <optgroup key={city} label={city}>
-                                        {venues
-                                            .filter((v) => v.city === city)
-                                            .map((v) => (
-                                                <option key={v.id} value={v.id}>
-                                                    {v.name}, {v.area}
-                                                </option>
-                                            ))}
-                                    </optgroup>
-                                ))}
-                                <option value="__custom__">Annan plats (skriv själv) …</option>
-                            </select>
+                            <div className="relative w-full min-w-0">
+                                <select
+                                    disabled={venues === null}
+                                    className={`${mobileSafeInput(!!errors.venueId)} truncate appearance-none pr-12`}
+                                    {...venueField}
+                                >
+                                    <option value="">{venues === null ? "Hämtar platser …" : "Välj plats …"}</option>
+                                    {[...new Set(venueList.map((v) => v.city))].map((city) => (
+                                        <optgroup key={city} label={city}>
+                                            {venueList
+                                                .filter((v) => v.city === city)
+                                                .map((v) => (
+                                                    <option key={v.id} value={String(v.id)}>
+                                                        {v.name}
+                                                        {v.area ? `, ${v.area}` : ""}
+                                                    </option>
+                                                ))}
+                                        </optgroup>
+                                    ))}
+                                    <option value="__custom__">Annan plats (skriv själv) …</option>
+                                </select>
+                                <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 20 20"
+                                    fill="none"
+                                    className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/80 sm:right-5"
+                                >
+                                    <path
+                                        d="M5 7.5L10 12.5L15 7.5"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    />
+                                </svg>
+                            </div>
                         </Field>
 
                         {isCustom && (
-                            <div className="mt-1 grid gap-4 rounded-2xl border border-[#2A3655] bg-[#131C36] p-4 sm:grid-cols-2">
+                            <div className="mt-1 grid min-w-0 gap-4 rounded-2xl border border-[#2A3655] bg-[#131C36] p-4 sm:grid-cols-2">
                                 <Field label="Bana / plats" error={errors.customVenueName}>
                                     <input
                                         placeholder="T.ex. Hammarbyhallen, bana 2"
-                                        className={inputClass(!!errors.customVenueName)}
+                                        className={mobileSafeInput(!!errors.customVenueName)}
                                         {...register("customVenueName", { validate: (v) => v.trim().length > 0 || "Skriv in en plats" })}
                                     />
                                 </Field>
                                 <Field label="Ort" error={errors.customCity}>
                                     <input
                                         placeholder="T.ex. Eskilstuna"
-                                        className={inputClass(!!errors.customCity)}
+                                        className={mobileSafeInput(!!errors.customCity)}
                                         {...register("customCity", { validate: (v) => v.trim().length > 0 || "Skriv in en ort" })}
                                     />
                                 </Field>
@@ -173,29 +245,39 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
                         )}
                     </div>
 
-                    <div className="grid gap-5 sm:grid-cols-3">
-                        <Field label="Datum" error={errors.date} className="sm:col-span-3">
-                            <input type="date" className={inputClass(!!errors.date)} {...register("date", { required: "Välj ett datum" })} />
+                    <div className="grid min-w-0 gap-4 sm:grid-cols-2 sm:gap-5">
+                        <Field label="Bankostnad (valfritt)">
+                            <input placeholder="T.ex. 80 kr/pers eller 320 kr/bana" className={mobileSafeInput()} {...register("venuePrice")} />
                         </Field>
+                        <Field label="Datum" error={errors.date}>
+                            <input type="date" className={mobileSafeInput(!!errors.date)} {...register("date", { required: "Välj ett datum" })} />
+                        </Field>
+                    </div>
+
+                    <div className="grid min-w-0 grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
                         <Field label="Start" error={errors.startTime}>
-                            <input type="time" className={inputClass(!!errors.startTime)} {...register("startTime", { required: "Välj starttid" })} />
+                            <input
+                                type="time"
+                                className={mobileSafeInput(!!errors.startTime)}
+                                {...register("startTime", { required: "Välj starttid" })}
+                            />
                         </Field>
                         <Field label="Slut" error={errors.endTime}>
                             <input
                                 type="time"
-                                className={inputClass(!!errors.endTime)}
+                                className={mobileSafeInput(!!errors.endTime)}
                                 {...register("endTime", {
                                     required: "Välj sluttid",
                                     validate: (v) => v > startTime || "Sluttiden måste vara efter starttiden",
                                 })}
                             />
                         </Field>
-                        <Field label="Lediga platser" error={errors.spots}>
+                        <Field label="Lediga platser" error={errors.spots} className="col-span-2 sm:col-span-1">
                             <input
                                 type="number"
                                 min={minSpots}
                                 max={11}
-                                className={inputClass(!!errors.spots)}
+                                className={mobileSafeInput(!!errors.spots)}
                                 {...register("spots", {
                                     valueAsNumber: true,
                                     min: { value: minSpots, message: `Minst ${minSpots}` },
@@ -209,22 +291,22 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
 
                     {isAdmin && (
                         <Field label="Arrangör (bara för admin, valfritt)">
-                            <input placeholder="T.ex. Kanalhallen" className={inputClass()} {...register("organizerName")} />
+                            <input placeholder="T.ex. Kanalhallen" className={mobileSafeInput()} {...register("organizerName")} />
                         </Field>
                     )}
 
                     <Field label="Om spelet (valfritt)">
-                        <textarea rows={4} maxLength={400} className={inputClass() + " h-auto py-4"} {...register("about")} />
+                        <textarea rows={4} maxLength={400} className={`${mobileSafeInput()} h-auto py-4`} {...register("about")} />
                     </Field>
 
-                    <div className="flex flex-col-reverse gap-3 border-t border-[#2A3655] pt-6 sm:flex-row sm:items-center sm:justify-between">
-                        <button type="button" onClick={onCancel} className="text-center font-bold text-[#A3AEC4] hover:text-white">
+                    <div className="flex flex-col-reverse gap-3 border-t border-[#2A3655] pt-5 sm:flex-row sm:items-center sm:justify-between sm:pt-6">
+                        <button type="button" onClick={onCancel} className="py-2 text-center font-bold text-[#A3AEC4] hover:text-white">
                             Avbryt
                         </button>
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className="h-14 rounded-full bg-ball px-8 text-lg font-extrabold text-navy transition hover:brightness-105 disabled:opacity-60"
+                            className="h-14 w-full rounded-full bg-ball px-8 text-lg font-extrabold text-navy transition hover:brightness-105 disabled:opacity-60 sm:w-auto"
                         >
                             {isSubmitting ? "Sparar ändringar …" : "Spara ändringar"}
                         </button>

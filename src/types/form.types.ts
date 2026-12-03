@@ -39,6 +39,7 @@ export interface CreateGameFormData {
 export type EditForm = {
     form: "Dubbel" | "Singel";
     venueId: string;
+    venuePrice: string;
     customVenueName: string;
     customCity: string;
     date: string;

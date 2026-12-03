@@ -15,6 +15,28 @@ function mobileLinkStyle({ isActive }: { isActive: boolean }) {
     return isActive ? "py-3.5 text-2xl font-extrabold text-[#D9F24B]" : "py-3.5 text-2xl font-bold text-white transition hover:text-[#D9F24B]";
 }
 
+const NavAvatar = ({ name, src }: { name?: string | null; src?: string | null }) => {
+    const [failed, setFailed] = useState(false);
+    const cleanSrc = !failed && src?.trim() ? src.trim() : null;
+
+    if (cleanSrc) {
+        return (
+            <img
+                src={cleanSrc}
+                alt={name?.trim() || "Din profil"}
+                onError={() => setFailed(true)}
+                className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white/80"
+            />
+        );
+    }
+
+    return (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-bold text-navy">
+            {name?.trim().charAt(0).toUpperCase() || "?"}
+        </span>
+    );
+};
+
 export const Navigation = () => {
     const [open, setOpen] = useState(false);
     const { currentUser, profile } = useAuth();
@@ -91,13 +113,8 @@ export const Navigation = () => {
                                 Logga ut
                             </Link>
 
-                            <Link
-                                to="/profil"
-                                onClick={close}
-                                aria-label="Din profil"
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-bold text-navy"
-                            >
-                                {profile.username?.charAt(0).toUpperCase() || "?"}
+                            <Link to="/profil" onClick={close} aria-label="Din profil" className="shrink-0 rounded-full">
+                                <NavAvatar key={profile.avatar_url || profile.id} name={profile.username} src={profile.avatar_url} />
                             </Link>
                         </>
                     ) : (
