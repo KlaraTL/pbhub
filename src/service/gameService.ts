@@ -229,3 +229,5 @@ export const getAllPlayers = async () => {
     if (error) console.log("Kunde inte hämta alla spelare:", error);
     return (data ?? []) as Profile[];
 };
+
+

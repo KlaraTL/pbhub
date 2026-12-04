@@ -2,36 +2,31 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { ConversationItem, Message } from "../types/chat.types";
 import useAuth from "../hooks/useAuth";
-
 import { getConversations, getMessages, markAsRead, sendMessage } from "../service/chatService";
 import { supabase } from "../lib/supabaseClient";
 
 const URL_REGEX = /(https?:\/\/[^\s]+|\/(?:games|chat|chatt|mina-spel|utforska|profil)\/[^\s]*)/g;
 
-const initials = (name?: string | null) => {
-    const clean = (name ?? "").trim();
-    if (!clean) return "?";
-    return clean
+const initials = (name?: string | null) =>
+    (name ?? "")
+        .trim()
         .split(/\s+/)
+        .filter(Boolean)
         .map((w) => w[0])
         .slice(0, 2)
         .join("")
-        .toUpperCase();
-};
+        .toUpperCase() || "?";
 
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
 
-const notifyUnreadChanged = () => {
-    window.dispatchEvent(new Event("unread-changed"));
-};
+const notifyUnreadChanged = () => window.dispatchEvent(new Event("unread-changed"));
 
 const MessageBody = ({ body, mine }: { body: string; mine: boolean }) => {
-    const parts = body.split(URL_REGEX);
-    const linkClass = "underline font-bold break-all " + (mine ? "text-navy hover:opacity-80" : "text-[#8AB0E3] hover:text-white");
+    const linkClass = `underline font-bold break-all ${mine ? "text-navy hover:opacity-80" : "text-[#8AB0E3] hover:text-white"}`;
 
     return (
         <span className="wrap-break-word">
-            {parts.map((part, i) => {
+            {body.split(URL_REGEX).map((part, i) => {
                 if (!part) return null;
 
                 if (part.startsWith("/")) {
@@ -43,26 +38,22 @@ const MessageBody = ({ body, mine }: { body: string; mine: boolean }) => {
                 }
 
                 if (part.startsWith("http://") || part.startsWith("https://")) {
-                    let href = part;
-                    let label = part;
                     try {
-                        const parsed = new URL(part);
-                        if (parsed.origin === window.location.origin) {
+                        const url = new URL(part);
+                        if (url.origin === window.location.origin) {
                             return (
-                                <Link key={i} to={`${parsed.pathname}${parsed.search}${parsed.hash}`} className={linkClass}>
-                                    {parsed.pathname}
+                                <Link key={i} to={`${url.pathname}${url.search}${url.hash}`} className={linkClass}>
+                                    {url.pathname}
                                 </Link>
                             );
                         }
-                        href = parsed.toString();
-                        label = parsed.toString();
                     } catch {
-                        // Behåll originaltexten om URL inte kan tolkas
+                        // Fall tillbaka till vanlig extern länk
                     }
 
                     return (
-                        <a key={i} href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                            {label}
+                        <a key={i} href={part} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                            {part}
                         </a>
                     );
                 }
@@ -107,11 +98,17 @@ const ChatPage = () => {
     const messagesContainerRef = useRef<HTMLDivElement>(null);
 
     const text = conversationId ? (drafts[conversationId] ?? "") : "";
-    const setDraft = (id: string, value: string) => setDrafts((prev) => ({ ...prev, [id]: value }));
-
     const messages = messageResult && messageResult.id === conversationId ? messageResult.data : [];
-    const isLoadingMessages = !!conversationId && messageResult?.id !== conversationId;
+    const isLoadingMessages = Boolean(conversationId) && messageResult?.id !== conversationId;
     const active = conversations?.find((c) => c.id === conversationId);
+
+    const appendMessage = (convId: string, msg: Message) => {
+        setMessageResult((prev) => {
+            const list = prev?.id === convId ? prev.data : [];
+            if (list.some((m) => m.id === msg.id)) return prev;
+            return { id: convId, data: [...list, msg] };
+        });
+    };
 
     // Hämta konversationslistan
     useEffect(() => {
@@ -146,82 +143,55 @@ const ChatPage = () => {
         };
     }, [conversationId, myId]);
 
-    // Realtid: nya meddelanden i öppen konversation
-    useEffect(() => {
-        if (!conversationId || !myId) return;
-
-        const channel = supabase
-            .channel(`chat-${conversationId}-${crypto.randomUUID()}`)
-            .on(
-                "postgres_changes",
-                { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },
-                (payload) => {
-                    const newMessage = payload.new as Message;
-                    setMessageResult((prev) => {
-                        const list = prev?.id === conversationId ? prev.data : [];
-                        if (list.some((m) => m.id === newMessage.id)) return prev;
-                        return { id: conversationId, data: [...list, newMessage] };
-                    });
-                },
-            )
-            .subscribe((status, err) => console.log("chat kanal:", status, err ?? ""));
-
-        return () => {
-            supabase.removeChannel(channel);
-        };
-    }, [conversationId, myId]);
-
-    // Realtid: håll konversationslistan och badgar live
+    // En enda Realtid-kanal för både öppen chatt, sidolista och badgar
     useEffect(() => {
         if (!myId) return;
 
         const channel = supabase
-            .channel(`chat-list-${myId}-${crypto.randomUUID()}`)
+            .channel(`chat-live-${myId}-${crypto.randomUUID()}`)
             .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
-                const m = payload.new as Message;
-                if (m.conversation_id === conversationId && m.sender_id !== myId) {
-                    await markAsRead(m.conversation_id, myId);
+                const incoming = payload.new as Message;
+
+                if (incoming.conversation_id === conversationId) {
+                    appendMessage(conversationId, incoming);
+                    if (incoming.sender_id !== myId) {
+                        await markAsRead(conversationId, myId);
+                    }
                 }
-                const data = await getConversations(myId);
-                setConversations(data);
+
+                const updated = await getConversations(myId);
+                setConversations(updated);
                 notifyUnreadChanged();
             })
-            .subscribe((status, err) => console.log("chat-list kanal:", status, err ?? ""));
+            .subscribe();
 
         return () => {
             supabase.removeChannel(channel);
         };
     }, [myId, conversationId]);
 
+    // Scrolla längst ner vid nya meddelanden
     useEffect(() => {
         const el = messagesContainerRef.current;
-        if (!el) return;
-        el.scrollTop = el.scrollHeight;
+        if (el) el.scrollTop = el.scrollHeight;
     }, [messages.length, conversationId]);
 
-    const handleSend = async (e: React.SubmitEvent<HTMLFormElement>) => {
+    const handleSend = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const body = text.trim();
-        const convId = conversationId;
-        if (!body || !convId || !myId) return;
+        if (!body || !conversationId || !myId) return;
 
         setIsSending(true);
-        const { message } = await sendMessage(convId, myId, body);
+        const { message } = await sendMessage(conversationId, myId, body);
         if (message) {
-            setMessageResult((prev) => {
-                const list = prev?.id === convId ? prev.data : [];
-                if (list.some((m) => m.id === message.id)) return prev;
-                return { id: convId, data: [...list, message] };
-            });
-            setDraft(convId, "");
-            const data = await getConversations(myId);
-            setConversations(data);
+            appendMessage(conversationId, message);
+            setDrafts((prev) => ({ ...prev, [conversationId]: "" }));
+            const updated = await getConversations(myId);
+            setConversations(updated);
             notifyUnreadChanged();
         }
         setIsSending(false);
     };
-
-    const otherWithAvatar = active?.other as (ConversationItem["other"] & { avatar_url?: string | null }) | undefined;
 
     return (
         <div className="min-h-dvh bg-[#0F1830] px-4 pb-24 pt-4 text-white sm:px-6 sm:pb-16 sm:pt-10">
@@ -252,7 +222,6 @@ const ChatPage = () => {
                             </div>
                         ) : (
                             conversations.map((c) => {
-                                const otherItem = c.other as ConversationItem["other"] & { avatar_url?: string | null };
                                 const unread = c.id === conversationId ? 0 : c.unread;
                                 return (
                                     <Link
@@ -264,16 +233,16 @@ const ChatPage = () => {
                                         }
                                     >
                                         <ChatAvatar
-                                            key={otherItem.avatar_url || otherItem.id}
-                                            name={otherItem.username}
-                                            src={otherItem.avatar_url}
+                                            key={c.other.avatar_url || c.other.id}
+                                            name={c.other.username}
+                                            src={c.other.avatar_url}
                                             sizeClass="h-11 w-11"
                                         />
                                         <span className="min-w-0 flex-1">
-                                            <span className="block truncate font-bold">{otherItem.username}</span>
+                                            <span className="block truncate font-bold">{c.other.username}</span>
                                             <span className="block truncate text-sm text-[#A3AEC4]">
                                                 {c.lastMessage
-                                                    ? (c.lastMessage.sender_id === myId ? "Du: " : "") + c.lastMessage.body
+                                                    ? `${c.lastMessage.sender_id === myId ? "Du: " : ""}${c.lastMessage.body}`
                                                     : "Ny konversation"}
                                             </span>
                                         </span>
@@ -302,13 +271,13 @@ const ChatPage = () => {
                                 </Link>
                                 {active && (
                                     <ChatAvatar
-                                        key={otherWithAvatar?.avatar_url || otherWithAvatar?.id}
-                                        name={otherWithAvatar?.username}
-                                        src={otherWithAvatar?.avatar_url}
+                                        key={active.other.avatar_url || active.other.id}
+                                        name={active.other.username}
+                                        src={active.other.avatar_url}
                                         sizeClass="h-10 w-10"
                                     />
                                 )}
-                                <span className="truncate font-bold">{otherWithAvatar?.username ?? ""}</span>
+                                <span className="truncate font-bold">{active?.other.username ?? ""}</span>
                             </header>
 
                             <div ref={messagesContainerRef} className="flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-5">
@@ -317,15 +286,14 @@ const ChatPage = () => {
                                 ) : messages.length === 0 ? (
                                     <p className="mt-10 text-center text-[#A3AEC4]">Säg hej och bestäm tid och plats.</p>
                                 ) : (
-                                    messages.map((m: Message) => {
+                                    messages.map((m) => {
                                         const mine = m.sender_id === myId;
                                         return (
-                                            <div key={m.id} className={"flex flex-col " + (mine ? "items-end" : "items-start")}>
+                                            <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                                                 <div
-                                                    className={
-                                                        "max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[75%] sm:px-4 sm:text-base " +
-                                                        (mine ? "rounded-br-md bg-[#8AB0E3] text-navy" : "rounded-bl-md bg-[#2A3655] text-white")
-                                                    }
+                                                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[75%] sm:px-4 sm:text-base ${
+                                                        mine ? "rounded-br-md bg-[#8AB0E3] text-navy" : "rounded-bl-md bg-[#2A3655] text-white"
+                                                    }`}
                                                 >
                                                     <MessageBody body={m.body} mine={mine} />
                                                 </div>
@@ -343,7 +311,7 @@ const ChatPage = () => {
                                 <input
                                     id="message"
                                     value={text}
-                                    onChange={(e) => conversationId && setDraft(conversationId, e.target.value)}
+                                    onChange={(e) => setDrafts((prev) => ({ ...prev, [conversationId]: e.target.value }))}
                                     maxLength={500}
                                     autoComplete="off"
                                     placeholder="Skriv ett meddelande …"
