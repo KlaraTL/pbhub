@@ -17,6 +17,7 @@ import GameDetailsPage from "./pages/GameDetailsPage";
 import CreateGamePage from "./pages/CreateGamePage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import Footer from "./pages/partials/Footer";
+import NotFoundPage from "./pages/NotFoundPage";
 
 const App = () => {
     return (
@@ -49,7 +50,7 @@ const App = () => {
                     </Route>
 
                     {/* Fallback om sidan inte finns */}
-                    <Route path="*" element={<p className="py-10 text-center text-white">Sidan finns inte.</p>} />
+                    <Route path="*" element={<NotFoundPage />} />
                 </Routes>
             </main>
 
