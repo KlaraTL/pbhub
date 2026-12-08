@@ -3,11 +3,14 @@ import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import type { SignupFormData } from "../../types/form.types";
 import { supabase } from "../../lib/supabaseClient";
+import { uploadUserAvatar } from "../../lib/avatar";
+import { AvatarPicker } from "../../components/AvatarPicker";
 import useAuth from "../../hooks/useAuth";
 
 const SignupPage = () => {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [cities, setCities] = useState<{ name: string }[]>([]);
+    const [avatarFile, setAvatarFile] = useState<File | null>(null);
     const {
         control,
         handleSubmit,
@@ -52,6 +55,20 @@ const SignupPage = () => {
         if (error) {
             setErrorMessage(error.message);
             return;
+        }
+
+        if (avatarFile) {
+            const {
+                data: { user },
+            } = await supabase.auth.getUser();
+
+            if (user) {
+                try {
+                    await uploadUserAvatar(user.id, avatarFile);
+                } catch {
+                    // Kontot skapades ändå – användaren kan lägga till bilden på profilsidan senare
+                }
+            }
         }
 
         navigate("/");
@@ -186,6 +203,12 @@ const SignupPage = () => {
                             ))}
                         </div>
                     </fieldset>
+
+                    {/* Profilbild (valfritt vid registrering) */}
+                    <div className="flex flex-col gap-2.5">
+                        <span className="text-base font-bold text-white sm:text-lg">Profilbild</span>
+                        <AvatarPicker label="Välj profilbild (valfritt)" onFilePicked={(file) => setAvatarFile(file)} />
+                    </div>
 
                     {/* Ljusblå knapp med mörk text */}
                     <button

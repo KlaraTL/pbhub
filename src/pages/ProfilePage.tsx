@@ -3,10 +3,9 @@ import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
 import { Link } from "react-router-dom";
 import type { UpdateProfileFormData } from "../types/form.types";
 import { supabase } from "../lib/supabaseClient";
+import { uploadUserAvatar, validateAvatarFile } from "../lib/avatar";
 import useAuth from "../hooks/useAuth";
 import HeroBackgroundSmall from "./partials/HeroBackgroundSmall";
-
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
 
 const ProfilePage = () => {
     const { currentUser, profile, refreshProfile } = useAuth();
@@ -39,7 +38,6 @@ const ProfilePage = () => {
         },
     });
 
-   
     useWatch({ control, name: "password", disabled: !showPasswordFields });
 
     useEffect(() => {
@@ -59,43 +57,21 @@ const ProfilePage = () => {
         setMessage(null);
         setErrorMessage(null);
 
-        if (!file.type.startsWith("image/")) {
-            setErrorMessage("Välj en bildfil (t.ex. JPG, PNG eller WebP).");
-            return;
-        }
-
-        if (file.size > MAX_AVATAR_BYTES) {
-            setErrorMessage("Profilbilden får vara max 2 MB.");
+        const validationError = validateAvatarFile(file);
+        if (validationError) {
+            setErrorMessage(validationError);
             return;
         }
 
         setIsUploadingAvatar(true);
 
         try {
-            const rawExt = file.name.split(".").pop()?.toLowerCase() || "jpg";
-            const ext = rawExt.replace(/[^a-z0-9]/g, "") || "jpg";
-            const filePath = `${currentUser.id}/avatar.${ext}`;
-
-            const { error: uploadError } = await supabase.storage.from("avatars").upload(filePath, file, { upsert: true, contentType: file.type });
-
-            if (uploadError) {
-                setErrorMessage(uploadError.message);
-                return;
-            }
-
-            const { data: publicUrlData } = supabase.storage.from("avatars").getPublicUrl(filePath);
-            const cacheBustedUrl = `${publicUrlData.publicUrl}?t=${Date.now()}`;
-
-            const { error: updateError } = await supabase.from("profiles").update({ avatar_url: cacheBustedUrl }).eq("id", currentUser.id);
-
-            if (updateError) {
-                setErrorMessage(updateError.message);
-                return;
-            }
-
+            await uploadUserAvatar(currentUser.id, file);
             setAvatarLoadError(false);
             await refreshProfile();
             setMessage("Profilbilden är uppdaterad.");
+        } catch (err) {
+            setErrorMessage(err instanceof Error ? err.message : "Kunde inte ladda upp profilbilden.");
         } finally {
             setIsUploadingAvatar(false);
         }
@@ -209,7 +185,7 @@ const ProfilePage = () => {
                     <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-[#2A3655] bg-[#1E2A47]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <p className="text-sm font-bold text-white">Profilbild</p>
-                            <p className="text-xs text-[#A3AEC4]">Visas på din profil och i appen (max 2 MB).</p>
+                            <p className="text-xs text-[#A3AEC4]">Visas på din profil (max 2 MB).</p>
                         </div>
 
                         <label className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-[#2A3655] bg-[#172241] px-4 text-sm font-bold text-white transition hover:border-[#8AB0E3]">
