@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
 interface VenueRow {
@@ -23,190 +23,222 @@ interface CoachRow {
     coach_venues?: { venue_id: string; venues?: { name: string } | null }[];
 }
 
-const inputCls = "mt-1 h-11 w-full rounded-xl border border-[#2A3655] bg-[#0F1830] px-3.5 text-white outline-none focus:border-[#8AB0E3]";
-const btnPrimary = "h-11 rounded-xl bg-[#D9F24B] px-5 font-bold text-[#0F1830] transition hover:brightness-95 disabled:opacity-50";
+const emptyVenueForm = {
+    name: "",
+    city: "",
+    area: "",
+    address: "",
+    type: "Inomhus",
+    price: "",
+    imageUrl: "",
+};
+
+const emptyCoachForm = {
+    name: "",
+    city: "",
+    levels: "",
+    kind: "",
+    price: "",
+    contact: "",
+    venueIds: [] as string[],
+};
+
+const inputCls =
+    "mt-1 h-11 w-full rounded-xl border border-[#2A3655] bg-[#0F1830] px-3.5 text-white outline-none focus:border-[#8AB0E3]";
+const btnPrimary =
+    "h-11 rounded-xl bg-[#D9F24B] px-5 font-bold text-[#0F1830] transition hover:brightness-95 disabled:opacity-50";
 
 const AdminDashboardPage = () => {
     const [tab, setTab] = useState<"venues" | "coaches">("venues");
     const [venues, setVenues] = useState<VenueRow[]>([]);
     const [coaches, setCoaches] = useState<CoachRow[]>([]);
     const [msg, setMsg] = useState<string | null>(null);
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-    // Bana-state
     const [venueFormOpen, setVenueFormOpen] = useState(false);
-    const [confirmDeleteVenueId, setConfirmDeleteVenueId] = useState<string | null>(null);
-    const [venueId, setVenueId] = useState<string | null>(null);
-    const [vName, setVName] = useState("");
-    const [vCity, setVCity] = useState("");
-    const [vArea, setVArea] = useState("");
-    const [vAddress, setVAddress] = useState("");
-    const [vType, setVType] = useState("Inomhus");
-    const [vPrice, setVPrice] = useState("");
-    const [vImageUrl, setVImageUrl] = useState("");
+    const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
+    const [venueForm, setVenueForm] = useState(emptyVenueForm);
 
-    // Coach-state
     const [coachFormOpen, setCoachFormOpen] = useState(false);
-    const [confirmDeleteCoachId, setConfirmDeleteCoachId] = useState<string | null>(null);
-    const [coachId, setCoachId] = useState<string | null>(null);
-    const [cName, setCName] = useState("");
-    const [cCity, setCCity] = useState("");
-    const [cLevels, setCLevels] = useState("");
-    const [cKind, setCKind] = useState("");
-    const [cPrice, setCPrice] = useState("");
-    const [cContact, setCContact] = useState("");
-    const [cVenues, setCVenues] = useState<string[]>([]);
+    const [editingCoachId, setEditingCoachId] = useState<string | null>(null);
+    const [coachForm, setCoachForm] = useState(emptyCoachForm);
 
-    const load = useCallback(async () => {
+    const loadData = async () => {
         const [vRes, cRes] = await Promise.all([
             supabase.from("venues").select("*").order("name"),
             supabase.from("coaches").select("*, coach_venues(venue_id, venues(name))").order("name"),
         ]);
         setVenues((vRes.data ?? []) as VenueRow[]);
         setCoaches((cRes.data ?? []) as CoachRow[]);
-    }, []);
+    };
 
     useEffect(() => {
-        let cancelled = false;
-
-        const init = async () => {
-            const [vRes, cRes] = await Promise.all([
-                supabase.from("venues").select("*").order("name"),
-                supabase.from("coaches").select("*, coach_venues(venue_id, venues(name))").order("name"),
-            ]);
-            if (cancelled) return;
+        let active = true;
+        Promise.all([
+            supabase.from("venues").select("*").order("name"),
+            supabase.from("coaches").select("*, coach_venues(venue_id, venues(name))").order("name"),
+        ]).then(([vRes, cRes]) => {
+            if (!active) return;
             setVenues((vRes.data ?? []) as VenueRow[]);
             setCoaches((cRes.data ?? []) as CoachRow[]);
-        };
-
-        init();
-
+        });
         return () => {
-            cancelled = true;
+            active = false;
         };
     }, []);
 
-    const resetVenue = () => {
-        setVenueId(null);
-        setVName("");
-        setVCity("");
-        setVArea("");
-        setVAddress("");
-        setVType("Inomhus");
-        setVPrice("");
-        setVImageUrl("");
+    // --- Banor ---
+    const openNewVenue = () => {
+        setEditingVenueId(null);
+        setVenueForm(emptyVenueForm);
+        setVenueFormOpen(true);
+    };
+
+    const closeVenueForm = () => {
+        setEditingVenueId(null);
+        setVenueForm(emptyVenueForm);
         setVenueFormOpen(false);
     };
 
     const startEditVenue = (v: VenueRow) => {
-        setVenueId(v.id);
-        setVName(v.name);
-        setVCity(v.city);
-        setVArea(v.area ?? "");
-        setVAddress(v.address ?? "");
-        setVType(v.type || "Inomhus");
-        setVPrice(v.price ?? "");
-        setVImageUrl(v.image_url ?? "");
+        setEditingVenueId(v.id);
+        setVenueForm({
+            name: v.name,
+            city: v.city,
+            area: v.area ?? "",
+            address: v.address ?? "",
+            type: v.type || "Inomhus",
+            price: v.price ?? "",
+            imageUrl: v.image_url ?? "",
+        });
         setVenueFormOpen(true);
     };
 
     const saveVenue = async (e: React.FormEvent) => {
         e.preventDefault();
         const payload = {
-            name: vName.trim(),
-            city: vCity.trim(),
-            area: vArea.trim() || null,
-            address: vAddress.trim() || null,
-            type: vType,
-            price: vPrice.trim() || null,
-            image_url: vImageUrl.trim() || null,
+            name: venueForm.name.trim(),
+            city: venueForm.city.trim(),
+            area: venueForm.area.trim() || null,
+            address: venueForm.address.trim() || null,
+            type: venueForm.type,
+            price: venueForm.price.trim() || null,
+            image_url: venueForm.imageUrl.trim() || null,
         };
-        const { error } = venueId ? await supabase.from("venues").update(payload).eq("id", venueId) : await supabase.from("venues").insert(payload);
 
-        setMsg(error ? error.message : venueId ? "Banan uppdaterades." : "Banan lades till.");
+        const { error } = editingVenueId
+            ? await supabase.from("venues").update(payload).eq("id", editingVenueId)
+            : await supabase.from("venues").insert(payload);
+
+        setMsg(error ? error.message : editingVenueId ? "Banan uppdaterades." : "Banan lades till.");
         if (!error) {
-            resetVenue();
-            load();
+            closeVenueForm();
+            await loadData();
         }
     };
 
     const handleDeleteVenue = async (id: string) => {
-        if (confirmDeleteVenueId !== id) {
-            setConfirmDeleteVenueId(id);
-            return;
-        }
-        setConfirmDeleteVenueId(null);
+        if (confirmDeleteId !== id) return setConfirmDeleteId(id);
+        setConfirmDeleteId(null);
         const { error } = await supabase.from("venues").delete().eq("id", id);
         setMsg(error ? error.message : "Banan togs bort.");
-        if (!error) load();
+        if (!error) await loadData();
     };
 
-    const resetCoach = () => {
-        setCoachId(null);
-        setCName("");
-        setCCity("");
-        setCLevels("");
-        setCKind("");
-        setCPrice("");
-        setCContact("");
-        setCVenues([]);
+    // --- Coacher ---
+    const openNewCoach = () => {
+        setEditingCoachId(null);
+        setCoachForm(emptyCoachForm);
+        setCoachFormOpen(true);
+    };
+
+    const closeCoachForm = () => {
+        setEditingCoachId(null);
+        setCoachForm(emptyCoachForm);
         setCoachFormOpen(false);
     };
 
     const startEditCoach = (c: CoachRow) => {
-        setCoachId(c.id);
-        setCName(c.name);
-        setCCity(c.city ?? "");
-        setCLevels((c.levels ?? []).join(", "));
-        setCKind(c.kind ?? "");
-        setCPrice(c.price ?? "");
-        setCContact(c.contact ?? "");
-        setCVenues((c.coach_venues ?? []).map((x) => x.venue_id));
+        setEditingCoachId(c.id);
+        setCoachForm({
+            name: c.name,
+            city: c.city ?? "",
+            levels: (c.levels ?? []).join(", "),
+            kind: c.kind ?? "",
+            price: c.price ?? "",
+            contact: c.contact ?? "",
+            venueIds: (c.coach_venues ?? []).map((x) => x.venue_id),
+        });
         setCoachFormOpen(true);
+    };
+
+    const toggleCoachVenue = (venueId: string) => {
+        setCoachForm((prev) => ({
+            ...prev,
+            venueIds: prev.venueIds.includes(venueId)
+                ? prev.venueIds.filter((id) => id !== venueId)
+                : [...prev.venueIds, venueId],
+        }));
     };
 
     const saveCoach = async (e: React.FormEvent) => {
         e.preventDefault();
-        const parsedLevels = cLevels
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean);
-
         const payload = {
-            name: cName.trim(),
-            city: cCity.trim() || null,
-            levels: parsedLevels,
-            kind: cKind.trim(),
-            price: cPrice.trim() || null,
-            contact: cContact.trim() || null,
+            name: coachForm.name.trim(),
+            city: coachForm.city.trim() || null,
+            levels: coachForm.levels.split(",").map((s) => s.trim()).filter(Boolean),
+            kind: coachForm.kind.trim(),
+            price: coachForm.price.trim() || null,
+            contact: coachForm.contact.trim() || null,
         };
 
-        if (coachId) {
-            const { error } = await supabase.from("coaches").update(payload).eq("id", coachId);
+        let targetCoachId = editingCoachId;
+
+        if (editingCoachId) {
+            const { error } = await supabase.from("coaches").update(payload).eq("id", editingCoachId);
             if (error) return setMsg(error.message);
-            await supabase.from("coach_venues").delete().eq("coach_id", coachId);
-            if (cVenues.length) await supabase.from("coach_venues").insert(cVenues.map((venue_id) => ({ coach_id: coachId, venue_id })));
-            setMsg("Coachen uppdaterades.");
+            await supabase.from("coach_venues").delete().eq("coach_id", editingCoachId);
         } else {
             const { data, error } = await supabase.from("coaches").insert(payload).select("id").single();
             if (error || !data) return setMsg(error?.message ?? "Fel");
-            if (cVenues.length) await supabase.from("coach_venues").insert(cVenues.map((venue_id) => ({ coach_id: data.id, venue_id })));
-            setMsg("Coachen lades till.");
+            targetCoachId = data.id;
         }
 
-        resetCoach();
-        load();
+        if (targetCoachId && coachForm.venueIds.length) {
+            await supabase
+                .from("coach_venues")
+                .insert(coachForm.venueIds.map((venue_id) => ({ coach_id: targetCoachId, venue_id })));
+        }
+
+        setMsg(editingCoachId ? "Coachen uppdaterades." : "Coachen lades till.");
+        closeCoachForm();
+        await loadData();
     };
 
     const handleDeleteCoach = async (id: string) => {
-        if (confirmDeleteCoachId !== id) {
-            setConfirmDeleteCoachId(id);
-            return;
-        }
-        setConfirmDeleteCoachId(null);
+        if (confirmDeleteId !== id) return setConfirmDeleteId(id);
+        setConfirmDeleteId(null);
         await supabase.from("coach_venues").delete().eq("coach_id", id);
         const { error } = await supabase.from("coaches").delete().eq("id", id);
         setMsg(error ? error.message : "Coachen togs bort.");
-        if (!error) load();
+        if (!error) await loadData();
+    };
+
+    const renderDeleteButton = (id: string, onDelete: (id: string) => void) => {
+        const isConfirming = confirmDeleteId === id;
+        return (
+            <button
+                type="button"
+                onClick={() => onDelete(id)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
+                    isConfirming
+                        ? "border-red-400 bg-red-600 text-white"
+                        : "border-red-400/30 bg-red-500/10 text-red-200"
+                }`}
+            >
+                {isConfirming ? "Bekräfta ta bort" : "Ta bort"}
+            </button>
+        );
     };
 
     return (
@@ -214,51 +246,13 @@ const AdminDashboardPage = () => {
             <div className="mx-auto max-w-5xl">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <h1 className="text-3xl font-extrabold">Adminpanel</h1>
-                    {tab === "venues" ? (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (venueFormOpen && !venueId) {
-                                    resetVenue();
-                                } else {
-                                    setVenueId(null);
-                                    setVName("");
-                                    setVCity("");
-                                    setVArea("");
-                                    setVAddress("");
-                                    setVType("Inomhus");
-                                    setVPrice("");
-                                    setVImageUrl("");
-                                    setVenueFormOpen(true);
-                                }
-                            }}
-                            className={btnPrimary}
-                        >
-                            + Lägg till bana
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (coachFormOpen && !coachId) {
-                                    resetCoach();
-                                } else {
-                                    setCoachId(null);
-                                    setCName("");
-                                    setCCity("");
-                                    setCLevels("");
-                                    setCKind("");
-                                    setCPrice("");
-                                    setCContact("");
-                                    setCVenues([]);
-                                    setCoachFormOpen(true);
-                                }
-                            }}
-                            className={btnPrimary}
-                        >
-                            + Lägg till coach
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={tab === "venues" ? openNewVenue : openNewCoach}
+                        className={btnPrimary}
+                    >
+                        {tab === "venues" ? "+ Lägg till bana" : "+ Lägg till coach"}
+                    </button>
                 </div>
 
                 <div className="mt-5 flex gap-3">
@@ -269,8 +263,7 @@ const AdminDashboardPage = () => {
                             onClick={() => {
                                 setTab(t);
                                 setMsg(null);
-                                setConfirmDeleteVenueId(null);
-                                setConfirmDeleteCoachId(null);
+                                setConfirmDeleteId(null);
                             }}
                             className={`h-10 rounded-xl px-4 text-sm font-bold ${
                                 tab === t ? "bg-ball text-[#0F1830]" : "border border-[#2A3655] bg-[#172241]"
@@ -287,46 +280,60 @@ const AdminDashboardPage = () => {
                     <div className="mt-6 space-y-5">
                         {venueFormOpen && (
                             <form onSubmit={saveVenue} className="space-y-3 rounded-2xl border border-[#2A3655] bg-[#172241] p-5">
-                                <h2 className="font-bold">{venueId ? "Redigera bana" : "Ny bana"}</h2>
+                                <h2 className="font-bold">{editingVenueId ? "Redigera bana" : "Ny bana"}</h2>
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <input
                                         required
                                         placeholder="Namn *"
-                                        value={vName}
-                                        onChange={(e) => setVName(e.target.value)}
+                                        value={venueForm.name}
+                                        onChange={(e) => setVenueForm({ ...venueForm, name: e.target.value })}
                                         className={inputCls}
                                     />
                                     <input
                                         required
                                         placeholder="Ort *"
-                                        value={vCity}
-                                        onChange={(e) => setVCity(e.target.value)}
+                                        value={venueForm.city}
+                                        onChange={(e) => setVenueForm({ ...venueForm, city: e.target.value })}
                                         className={inputCls}
                                     />
-                                    <input placeholder="Område" value={vArea} onChange={(e) => setVArea(e.target.value)} className={inputCls} />
-                                    <input placeholder="Adress" value={vAddress} onChange={(e) => setVAddress(e.target.value)} className={inputCls} />
-                                    <select value={vType} onChange={(e) => setVType(e.target.value)} className={inputCls}>
+                                    <input
+                                        placeholder="Område"
+                                        value={venueForm.area}
+                                        onChange={(e) => setVenueForm({ ...venueForm, area: e.target.value })}
+                                        className={inputCls}
+                                    />
+                                    <input
+                                        placeholder="Adress"
+                                        value={venueForm.address}
+                                        onChange={(e) => setVenueForm({ ...venueForm, address: e.target.value })}
+                                        className={inputCls}
+                                    />
+                                    <select
+                                        value={venueForm.type}
+                                        onChange={(e) => setVenueForm({ ...venueForm, type: e.target.value })}
+                                        className={inputCls}
+                                    >
                                         <option value="Inomhus">Inomhus</option>
                                         <option value="Utomhus">Utomhus</option>
                                     </select>
                                     <input
                                         placeholder="Pris (t.ex. Gratis eller 160)"
-                                        value={vPrice}
-                                        onChange={(e) => setVPrice(e.target.value)}
+                                        value={venueForm.price}
+                                        onChange={(e) => setVenueForm({ ...venueForm, price: e.target.value })}
                                         className={inputCls}
                                     />
                                     <input
                                         placeholder="Bild-URL"
-                                        value={vImageUrl}
-                                        onChange={(e) => setVImageUrl(e.target.value)}
+                                        value={venueForm.imageUrl}
+                                        onChange={(e) => setVenueForm({ ...venueForm, imageUrl: e.target.value })}
                                         className={`${inputCls} sm:col-span-2`}
                                     />
                                 </div>
                                 <div className="flex gap-2 pt-2">
                                     <button type="submit" className={btnPrimary}>
-                                        {venueId ? "Spara" : "Lägg till"}
+                                        {editingVenueId ? "Spara" : "Lägg till"}
                                     </button>
-                                    <button type="button" onClick={resetVenue} className="h-11 rounded-xl border border-[#2A3655] px-4 text-sm">
+                                    <button type="button" onClick={closeVenueForm} className="h-11 rounded-xl border border-[#2A3655] px-4 text-sm">
                                         Avbryt
                                     </button>
                                 </div>
@@ -353,17 +360,7 @@ const AdminDashboardPage = () => {
                                         >
                                             Redigera
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDeleteVenue(v.id)}
-                                            className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
-                                                confirmDeleteVenueId === v.id
-                                                    ? "border-red-400 bg-red-600 text-white"
-                                                    : "border-red-400/30 bg-red-500/10 text-red-200"
-                                            }`}
-                                        >
-                                            {confirmDeleteVenueId === v.id ? "Bekräfta ta bort" : "Ta bort"}
-                                        </button>
+                                        {renderDeleteButton(v.id, handleDeleteVenue)}
                                     </div>
                                 </div>
                             ))}
@@ -373,39 +370,44 @@ const AdminDashboardPage = () => {
                     <div className="mt-6 space-y-5">
                         {coachFormOpen && (
                             <form onSubmit={saveCoach} className="space-y-3 rounded-2xl border border-[#2A3655] bg-[#172241] p-5">
-                                <h2 className="font-bold">{coachId ? "Redigera coach" : "Ny coach"}</h2>
+                                <h2 className="font-bold">{editingCoachId ? "Redigera coach" : "Ny coach"}</h2>
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <input
                                         required
                                         placeholder="Namn *"
-                                        value={cName}
-                                        onChange={(e) => setCName(e.target.value)}
+                                        value={coachForm.name}
+                                        onChange={(e) => setCoachForm({ ...coachForm, name: e.target.value })}
                                         className={inputCls}
                                     />
-                                    <input placeholder="Ort" value={cCity} onChange={(e) => setCCity(e.target.value)} className={inputCls} />
+                                    <input
+                                        placeholder="Ort"
+                                        value={coachForm.city}
+                                        onChange={(e) => setCoachForm({ ...coachForm, city: e.target.value })}
+                                        className={inputCls}
+                                    />
                                     <input
                                         placeholder="Nivåer (t.ex. Nybörjare, Medel)"
-                                        value={cLevels}
-                                        onChange={(e) => setCLevels(e.target.value)}
+                                        value={coachForm.levels}
+                                        onChange={(e) => setCoachForm({ ...coachForm, levels: e.target.value })}
                                         className={inputCls}
                                     />
                                     <input
                                         required
                                         placeholder="Lektionstyp (t.ex. Privat, Grupp)"
-                                        value={cKind}
-                                        onChange={(e) => setCKind(e.target.value)}
+                                        value={coachForm.kind}
+                                        onChange={(e) => setCoachForm({ ...coachForm, kind: e.target.value })}
                                         className={inputCls}
                                     />
                                     <input
                                         placeholder="Pris (t.ex. 500 kr/h)"
-                                        value={cPrice}
-                                        onChange={(e) => setCPrice(e.target.value)}
+                                        value={coachForm.price}
+                                        onChange={(e) => setCoachForm({ ...coachForm, price: e.target.value })}
                                         className={inputCls}
                                     />
                                     <input
                                         placeholder="Kontakt (e-post eller hemsida)"
-                                        value={cContact}
-                                        onChange={(e) => setCContact(e.target.value)}
+                                        value={coachForm.contact}
+                                        onChange={(e) => setCoachForm({ ...coachForm, contact: e.target.value })}
                                         className={inputCls}
                                     />
                                 </div>
@@ -414,10 +416,8 @@ const AdminDashboardPage = () => {
                                         <label key={v.id} className="flex items-center gap-2">
                                             <input
                                                 type="checkbox"
-                                                checked={cVenues.includes(v.id)}
-                                                onChange={() =>
-                                                    setCVenues((prev) => (prev.includes(v.id) ? prev.filter((id) => id !== v.id) : [...prev, v.id]))
-                                                }
+                                                checked={coachForm.venueIds.includes(v.id)}
+                                                onChange={() => toggleCoachVenue(v.id)}
                                                 className="accent-ball"
                                             />
                                             <span>
@@ -428,9 +428,9 @@ const AdminDashboardPage = () => {
                                 </div>
                                 <div className="flex gap-2 pt-2">
                                     <button type="submit" className={btnPrimary}>
-                                        {coachId ? "Spara" : "Lägg till"}
+                                        {editingCoachId ? "Spara" : "Lägg till"}
                                     </button>
-                                    <button type="button" onClick={resetCoach} className="h-11 rounded-xl border border-[#2A3655] px-4 text-sm">
+                                    <button type="button" onClick={closeCoachForm} className="h-11 rounded-xl border border-[#2A3655] px-4 text-sm">
                                         Avbryt
                                     </button>
                                 </div>
@@ -464,17 +464,7 @@ const AdminDashboardPage = () => {
                                             >
                                                 Redigera
                                             </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteCoach(c.id)}
-                                                className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
-                                                    confirmDeleteCoachId === c.id
-                                                        ? "border-red-400 bg-red-600 text-white"
-                                                        : "border-red-400/30 bg-red-500/10 text-red-200"
-                                                }`}
-                                            >
-                                                {confirmDeleteCoachId === c.id ? "Bekräfta ta bort" : "Ta bort"}
-                                            </button>
+                                            {renderDeleteButton(c.id, handleDeleteCoach)}
                                         </div>
                                     </div>
                                 );

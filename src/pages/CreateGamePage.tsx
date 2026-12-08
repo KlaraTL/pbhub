@@ -35,9 +35,13 @@ const formatCityName = (raw: string) =>
 const CreateGamePage = () => {
     const { currentUser, profile, role } = useAuth();
     const navigate = useNavigate();
+    const userCityKey = profile?.city?.trim().toLocaleLowerCase("sv-SE") ?? "";
     const [venues, setVenues] = useState<Venue[]>([]);
+    const [loadedCityKey, setLoadedCityKey] = useState<string | null>(null);
     const [knownCities, setKnownCities] = useState<string[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+    const isLoadingVenues = loadedCityKey !== userCityKey;
 
     const handleClose = () => {
         if (window.history.length > 1) {
@@ -71,7 +75,6 @@ const CreateGamePage = () => {
     // Hämta platser och befintliga orter. Platserna i din egen ort hamnar först.
     useEffect(() => {
         let cancelled = false;
-        const userCityKey = profile?.city?.trim().toLocaleLowerCase("sv-SE");
 
         getVenues().then((data) => {
             if (cancelled) return;
@@ -80,6 +83,7 @@ const CreateGamePage = () => {
                 ...list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") === userCityKey),
                 ...list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") !== userCityKey),
             ]);
+            setLoadedCityKey(userCityKey);
         });
 
         supabase
@@ -94,7 +98,7 @@ const CreateGamePage = () => {
         return () => {
             cancelled = true;
         };
-    }, [profile?.city]);
+    }, [userCityKey]);
 
     // Singel = 1 ledig plats, Dubbel = 3 som standard
     const form = useWatch({ control, name: "form" });
@@ -108,21 +112,15 @@ const CreateGamePage = () => {
     const startTime = useWatch({ control, name: "startTime" });
 
     // Gruppera platser per ort utan skiftläges- eller blankstegsdubbletter
-    const cityGroups = Array.from(
-        venues
-            .reduce((map, venue) => {
-                const cleanCity = venue.city.trim();
-                const key = cleanCity.toLocaleLowerCase("sv-SE");
-                const existing = map.get(key);
-                if (existing) {
-                    existing.venues.push(venue);
-                } else {
-                    map.set(key, { label: cleanCity, venues: [venue] });
-                }
-                return map;
-            }, new Map<string, { label: string; venues: Venue[] }>())
-            .values(),
-    );
+    const cityMap = new Map<string, { label: string; venues: Venue[] }>();
+    for (const venue of venues) {
+        const cleanCity = venue.city.trim();
+        const key = cleanCity.toLocaleLowerCase("sv-SE");
+        const group = cityMap.get(key) ?? { label: cleanCity, venues: [] };
+        group.venues.push(venue);
+        cityMap.set(key, group);
+    }
+    const cityGroups = Array.from(cityMap.values());
 
     const onCreate: SubmitHandler<CreateGameFormData> = async (data) => {
         if (!currentUser) {
@@ -140,9 +138,7 @@ const CreateGamePage = () => {
 
             // Återanvänd exakt ortnamn om orten redan finns i cities eller bland befintliga platser
             const matchedExistingCity =
-                knownCities.find((c) => c.toLocaleLowerCase("sv-SE") === cityKey) ??
-                venues.find((v) => v.city.trim().toLocaleLowerCase("sv-SE") === cityKey)?.city.trim() ??
-                formattedInputCity;
+                knownCities.find((c) => c.toLocaleLowerCase("sv-SE") === cityKey) ?? cityMap.get(cityKey)?.label ?? formattedInputCity;
 
             const { id: createdVenueId, error: venueError } = await createVenue({
                 name: customName,
@@ -253,10 +249,11 @@ const CreateGamePage = () => {
                             <div className="relative w-full">
                                 <select
                                     aria-label="Plats"
-                                    className={selectClass(!!errors.venueId)}
+                                    disabled={isLoadingVenues}
+                                    className={selectClass(!!errors.venueId) + " disabled:cursor-not-allowed disabled:opacity-60"}
                                     {...register("venueId", { required: "Välj en plats" })}
                                 >
-                                    <option value="">Välj plats …</option>
+                                    <option value="">{isLoadingVenues ? "Hämtar platser …" : "Välj plats …"}</option>
                                     <option value="__custom__">＋ Ny bana eller ort (skriv själv)</option>
                                     {cityGroups.map((group) => (
                                         <optgroup key={group.label} label={group.label}>

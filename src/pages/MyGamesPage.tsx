@@ -11,6 +11,7 @@ const MyGamesPage = () => {
     const { currentUser } = useAuth();
     const [tab, setTab] = useState<Tab>("upcoming");
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+    const [busyGameId, setBusyGameId] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [now] = useState(() => Date.now());
 
@@ -38,26 +39,36 @@ const MyGamesPage = () => {
     };
 
     const handleLeave = async (gameId: string) => {
+        if (busyGameId) return;
         setActionError(null);
+        setBusyGameId(gameId);
         try {
             await leaveGame(gameId, userId);
             await reload();
         } catch {
             setActionError("Det gick inte att lämna spelet.");
+        } finally {
+            setBusyGameId(null);
         }
     };
 
     const handleDelete = async (gameId: string) => {
+        if (busyGameId) return;
         // Första klicket frågar, andra klicket tar bort
         if (confirmDelete !== gameId) {
             setConfirmDelete(gameId);
             return;
         }
         setActionError(null);
-        const { error } = await deleteGame(gameId);
-        if (error) setActionError("Det gick inte att ta bort spelet.");
-        setConfirmDelete(null);
-        await reload();
+        setBusyGameId(gameId);
+        try {
+            const { error } = await deleteGame(gameId);
+            if (error) setActionError("Det gick inte att ta bort spelet.");
+            setConfirmDelete(null);
+            await reload();
+        } finally {
+            setBusyGameId(null);
+        }
     };
 
     // Dela upp spelen i flikarna
@@ -134,6 +145,7 @@ const MyGamesPage = () => {
                             {shown.map((game) => {
                                 const isOrganizer = game.organizer_id === userId;
                                 const isPast = new Date(game.ends_at).getTime() <= now;
+                                const isBusy = busyGameId === game.id;
                                 return (
                                     <div key={game.id} className="flex h-full flex-col gap-2">
                                         <div className="flex flex-1 flex-col *:h-full">
@@ -145,18 +157,24 @@ const MyGamesPage = () => {
                                             (isOrganizer ? (
                                                 <button
                                                     type="button"
+                                                    disabled={isBusy}
                                                     onClick={() => handleDelete(game.id)}
-                                                    className="mt-auto h-11 rounded-xl border border-red-400/60 font-bold text-red-300 hover:border-red-300"
+                                                    className="mt-auto h-11 rounded-xl border border-red-400/60 font-bold text-red-300 transition hover:border-red-300 disabled:cursor-not-allowed disabled:opacity-50"
                                                 >
-                                                    {confirmDelete === game.id ? "Klicka igen för att ta bort" : "Ta bort spelet"}
+                                                    {isBusy
+                                                        ? "Tar bort …"
+                                                        : confirmDelete === game.id
+                                                          ? "Klicka igen för att ta bort"
+                                                          : "Ta bort spelet"}
                                                 </button>
                                             ) : (
                                                 <button
                                                     type="button"
+                                                    disabled={isBusy}
                                                     onClick={() => handleLeave(game.id)}
-                                                    className="mt-auto h-11 rounded-xl border border-[#2A3655] font-bold text-white hover:border-[#A3AEC4]"
+                                                    className="mt-auto h-11 rounded-xl border border-[#2A3655] font-bold text-white transition hover:border-[#A3AEC4] disabled:cursor-not-allowed disabled:opacity-50"
                                                 >
-                                                    Lämna spelet
+                                                    {isBusy ? "Lämnar …" : "Lämna spelet"}
                                                 </button>
                                             ))}
                                     </div>
