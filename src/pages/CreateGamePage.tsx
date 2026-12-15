@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch, type SubmitHandler } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import { supabase } from "../lib/supabaseClient";
 import type { CreateGameFormData } from "../types/form.types";
@@ -9,13 +9,11 @@ import { pillClass } from "../style/formClasses";
 
 type Venue = { id: string; name: string; area: string; city: string };
 
-// Dagens datum som "2026-11-25", för fältet med datum
 const todayString = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-// Tider med 30 minuters intervall från 06:00 till 23:30
 const TIME_OPTIONS = Array.from({ length: 36 }, (_, i) => {
     const totalMinutes = (6 + Math.floor(i / 2)) * 60 + (i % 2) * 30;
     const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
@@ -23,7 +21,6 @@ const TIME_OPTIONS = Array.from({ length: 36 }, (_, i) => {
     return `${hours}:${minutes}`;
 });
 
-// Formaterar egen ort snyggt ("eskilstuna" -> "Eskilstuna", "upplands väsby" -> "Upplands Väsby")
 const formatCityName = (raw: string) =>
     raw
         .trim()
@@ -35,13 +32,18 @@ const formatCityName = (raw: string) =>
 const CreateGamePage = () => {
     const { currentUser, profile, role } = useAuth();
     const navigate = useNavigate();
-    const userCityKey = profile?.city?.trim().toLocaleLowerCase("sv-SE") ?? "";
+    const [searchParams] = useSearchParams();
+
+    const urlVenueId = searchParams.get("venue")?.trim() || "";
+    const urlCity = searchParams.get("city")?.trim() || "";
+    const preferredCity = urlCity ? formatCityName(urlCity) : profile?.city?.trim() || "";
+    const preferredCityKey = preferredCity.toLocaleLowerCase("sv-SE");
+
     const [venues, setVenues] = useState<Venue[]>([]);
-    const [loadedCityKey, setLoadedCityKey] = useState<string | null>(null);
+    const [hasLoadedVenues, setHasLoadedVenues] = useState(false);
     const [knownCities, setKnownCities] = useState<string[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-    const isLoadingVenues = loadedCityKey !== userCityKey;
+    const hasInitializedParamRef = useRef(false);
 
     const handleClose = () => {
         if (window.history.length > 1) {
@@ -56,9 +58,12 @@ const CreateGamePage = () => {
         handleSubmit,
         register,
         setValue,
+        getValues,
+        reset,
         formState: { errors, isSubmitting },
     } = useForm<CreateGameFormData>({
         defaultValues: {
+            venueId: "",
             date: todayString(),
             startTime: "18:00",
             endTime: "19:30",
@@ -68,22 +73,62 @@ const CreateGamePage = () => {
             about: "",
             organizerName: "",
             customVenueName: "",
-            customCity: "",
+            customCity: preferredCity,
         },
     });
 
-    // Hämta platser och befintliga orter. Platserna i din egen ort hamnar först.
+    // Hämta platser och befintliga orter. Platserna i vald/egen ort hamnar först.
     useEffect(() => {
         let cancelled = false;
 
         getVenues().then((data) => {
             if (cancelled) return;
             const list = Array.isArray(data) ? data : [];
-            setVenues([
-                ...list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") === userCityKey),
-                ...list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") !== userCityKey),
-            ]);
-            setLoadedCityKey(userCityKey);
+            const matchedById = urlVenueId ? list.find((v) => v.id === urlVenueId) : undefined;
+            const effectiveCityKey = matchedById ? matchedById.city.trim().toLocaleLowerCase("sv-SE") : preferredCityKey;
+            const effectiveCityLabel = matchedById ? matchedById.city.trim() : preferredCity;
+
+            const matchingVenues = effectiveCityKey ? list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") === effectiveCityKey) : [];
+            const otherVenues = effectiveCityKey ? list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") !== effectiveCityKey) : list;
+
+            const orderedVenues = [...matchingVenues, ...otherVenues];
+            setVenues(orderedVenues);
+
+            if ((urlVenueId || urlCity) && !hasInitializedParamRef.current) {
+                hasInitializedParamRef.current = true;
+                const currentValues = getValues();
+
+                if (matchedById) {
+                    reset(
+                        {
+                            ...currentValues,
+                            venueId: matchedById.id,
+                            customCity: effectiveCityLabel,
+                        },
+                        { keepDefaultValues: true },
+                    );
+                } else if (matchingVenues.length > 0) {
+                    reset(
+                        {
+                            ...currentValues,
+                            venueId: matchingVenues[0].id,
+                            customCity: effectiveCityLabel,
+                        },
+                        { keepDefaultValues: true },
+                    );
+                } else {
+                    reset(
+                        {
+                            ...currentValues,
+                            venueId: "__custom__",
+                            customCity: effectiveCityLabel,
+                        },
+                        { keepDefaultValues: true },
+                    );
+                }
+            }
+
+            setHasLoadedVenues(true);
         });
 
         supabase
@@ -98,11 +143,16 @@ const CreateGamePage = () => {
         return () => {
             cancelled = true;
         };
-    }, [userCityKey]);
+    }, [getValues, preferredCity, preferredCityKey, reset, urlCity, urlVenueId]);
 
     // Singel = 1 ledig plats, Dubbel = 3 som standard
     const form = useWatch({ control, name: "form" });
+    const isInitialFormMountRef = useRef(true);
     useEffect(() => {
+        if (isInitialFormMountRef.current) {
+            isInitialFormMountRef.current = false;
+            return;
+        }
         setValue("spots", form === "Singel" ? 1 : 3);
     }, [form, setValue]);
 
@@ -110,6 +160,13 @@ const CreateGamePage = () => {
     const isCustomVenue = selectedVenueId === "__custom__";
     const date = useWatch({ control, name: "date" });
     const startTime = useWatch({ control, name: "startTime" });
+
+    // Om användaren väljer egen bana/ort och kommer från en specifik ort, fyll i orten om fältet är tomt
+    useEffect(() => {
+        if (isCustomVenue && preferredCity && !getValues("customCity")?.trim()) {
+            setValue("customCity", preferredCity, { shouldDirty: false, shouldTouch: false });
+        }
+    }, [isCustomVenue, preferredCity, getValues, setValue]);
 
     // Gruppera platser per ort utan skiftläges- eller blankstegsdubbletter
     const cityMap = new Map<string, { label: string; venues: Venue[] }>();
@@ -133,10 +190,9 @@ const CreateGamePage = () => {
 
         if (data.venueId === "__custom__") {
             const customName = data.customVenueName?.trim() ?? "";
-            const formattedInputCity = formatCityName(data.customCity ?? "");
+            const formattedInputCity = formatCityName(data.customCity || preferredCity || "");
             const cityKey = formattedInputCity.toLocaleLowerCase("sv-SE");
 
-            // Återanvänd exakt ortnamn om orten redan finns i cities eller bland befintliga platser
             const matchedExistingCity =
                 knownCities.find((c) => c.toLocaleLowerCase("sv-SE") === cityKey) ?? cityMap.get(cityKey)?.label ?? formattedInputCity;
 
@@ -174,11 +230,9 @@ const CreateGamePage = () => {
             return;
         }
 
-        // Gå till det nya spelets sida
         navigate(`/games/${id}`);
     };
 
-    // Samma stil som i dina andra formulär
     const inputClass = (hasError: boolean) =>
         "h-14 w-full rounded-2xl border bg-[#1E2A47] px-5 text-lg text-white placeholder:text-[#A3AEC4] " +
         "outline-none transition focus:border-[#8AB0E3] focus:ring-4 focus:ring-[#8AB0E3]/25 [color-scheme:dark] " +
@@ -249,11 +303,11 @@ const CreateGamePage = () => {
                             <div className="relative w-full">
                                 <select
                                     aria-label="Plats"
-                                    disabled={isLoadingVenues}
+                                    disabled={!hasLoadedVenues}
                                     className={selectClass(!!errors.venueId) + " disabled:cursor-not-allowed disabled:opacity-60"}
                                     {...register("venueId", { required: "Välj en plats" })}
                                 >
-                                    <option value="">{isLoadingVenues ? "Hämtar platser …" : "Välj plats …"}</option>
+                                    <option value="">{!hasLoadedVenues ? "Hämtar platser …" : "Välj plats …"}</option>
                                     <option value="__custom__">＋ Ny bana eller ort (skriv själv)</option>
                                     {cityGroups.map((group) => (
                                         <optgroup key={group.label} label={group.label}>
