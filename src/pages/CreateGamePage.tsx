@@ -36,14 +36,14 @@ const CreateGamePage = () => {
 
     const urlVenueId = searchParams.get("venue")?.trim() || "";
     const urlCity = searchParams.get("city")?.trim() || "";
+    const hasExplicitSelection = Boolean(urlVenueId || urlCity);
     const preferredCity = urlCity ? formatCityName(urlCity) : profile?.city?.trim() || "";
     const preferredCityKey = preferredCity.toLocaleLowerCase("sv-SE");
 
     const [venues, setVenues] = useState<Venue[]>([]);
-    const [hasLoadedVenues, setHasLoadedVenues] = useState(false);
     const [knownCities, setKnownCities] = useState<string[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    const hasInitializedParamRef = useRef(false);
+    const hasInitializedSelectionRef = useRef(false);
 
     const handleClose = () => {
         if (window.history.length > 1) {
@@ -73,11 +73,11 @@ const CreateGamePage = () => {
             about: "",
             organizerName: "",
             customVenueName: "",
-            customCity: preferredCity,
+            customCity: urlCity ? formatCityName(urlCity) : "",
         },
     });
 
-    // Hämta platser och befintliga orter. Platserna i vald/egen ort hamnar först.
+    // Hämta platser och befintliga orter. Platserna i vald/egen ort hamnar överst i listan.
     useEffect(() => {
         let cancelled = false;
 
@@ -86,7 +86,7 @@ const CreateGamePage = () => {
             const list = Array.isArray(data) ? data : [];
             const matchedById = urlVenueId ? list.find((v) => v.id === urlVenueId) : undefined;
             const effectiveCityKey = matchedById ? matchedById.city.trim().toLocaleLowerCase("sv-SE") : preferredCityKey;
-            const effectiveCityLabel = matchedById ? matchedById.city.trim() : preferredCity;
+            const effectiveCityLabel = matchedById ? matchedById.city.trim() : urlCity ? formatCityName(urlCity) : "";
 
             const matchingVenues = effectiveCityKey ? list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") === effectiveCityKey) : [];
             const otherVenues = effectiveCityKey ? list.filter((v) => v.city.trim().toLocaleLowerCase("sv-SE") !== effectiveCityKey) : list;
@@ -94,8 +94,9 @@ const CreateGamePage = () => {
             const orderedVenues = [...matchingVenues, ...otherVenues];
             setVenues(orderedVenues);
 
-            if ((urlVenueId || urlCity) && !hasInitializedParamRef.current) {
-                hasInitializedParamRef.current = true;
+            // Förvälj endast om användaren kom från en vald bana (?venue=) eller vald ort (?city=)
+            if (hasExplicitSelection && !hasInitializedSelectionRef.current) {
+                hasInitializedSelectionRef.current = true;
                 const currentValues = getValues();
 
                 if (matchedById) {
@@ -127,8 +128,6 @@ const CreateGamePage = () => {
                     );
                 }
             }
-
-            setHasLoadedVenues(true);
         });
 
         supabase
@@ -143,7 +142,7 @@ const CreateGamePage = () => {
         return () => {
             cancelled = true;
         };
-    }, [getValues, preferredCity, preferredCityKey, reset, urlCity, urlVenueId]);
+    }, [getValues, hasExplicitSelection, preferredCityKey, reset, urlCity, urlVenueId]);
 
     // Singel = 1 ledig plats, Dubbel = 3 som standard
     const form = useWatch({ control, name: "form" });
@@ -161,12 +160,12 @@ const CreateGamePage = () => {
     const date = useWatch({ control, name: "date" });
     const startTime = useWatch({ control, name: "startTime" });
 
-    // Om användaren väljer egen bana/ort och kommer från en specifik ort, fyll i orten om fältet är tomt
+    // Om användaren väljer egen bana/ort och kom från en specifik ort i URL:en, fyll i orten om fältet är tomt
     useEffect(() => {
-        if (isCustomVenue && preferredCity && !getValues("customCity")?.trim()) {
-            setValue("customCity", preferredCity, { shouldDirty: false, shouldTouch: false });
+        if (isCustomVenue && urlCity && !getValues("customCity")?.trim()) {
+            setValue("customCity", formatCityName(urlCity), { shouldDirty: false, shouldTouch: false });
         }
-    }, [isCustomVenue, preferredCity, getValues, setValue]);
+    }, [isCustomVenue, urlCity, getValues, setValue]);
 
     // Gruppera platser per ort utan skiftläges- eller blankstegsdubbletter
     const cityMap = new Map<string, { label: string; venues: Venue[] }>();
@@ -190,7 +189,7 @@ const CreateGamePage = () => {
 
         if (data.venueId === "__custom__") {
             const customName = data.customVenueName?.trim() ?? "";
-            const formattedInputCity = formatCityName(data.customCity || preferredCity || "");
+            const formattedInputCity = formatCityName(data.customCity || urlCity || "");
             const cityKey = formattedInputCity.toLocaleLowerCase("sv-SE");
 
             const matchedExistingCity =
@@ -303,11 +302,10 @@ const CreateGamePage = () => {
                             <div className="relative w-full">
                                 <select
                                     aria-label="Plats"
-                                    disabled={!hasLoadedVenues}
-                                    className={selectClass(!!errors.venueId) + " disabled:cursor-not-allowed disabled:opacity-60"}
+                                    className={selectClass(!!errors.venueId)}
                                     {...register("venueId", { required: "Välj en plats" })}
                                 >
-                                    <option value="">{!hasLoadedVenues ? "Hämtar platser …" : "Välj plats …"}</option>
+                                    <option value="">Välj ort …</option>
                                     <option value="__custom__">＋ Ny bana eller ort (skriv själv)</option>
                                     {cityGroups.map((group) => (
                                         <optgroup key={group.label} label={group.label}>
