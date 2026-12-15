@@ -8,6 +8,8 @@ import HeroBackground from "./partials/HeroBackground";
 import GameCard from "../components/GameCard";
 import { getGames } from "../service/gameService";
 
+const INITIAL_VISIBLE_GAMES = 5;
+
 // Nollställer klockslaget till midnatt för att kunna jämföra datum
 const startOfDay = (d: Date) => {
     const x = new Date(d);
@@ -44,6 +46,7 @@ export const HomePage = () => {
     const [games, setGames] = useState<Game[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_GAMES);
 
     // Tom sträng = visa alla kommande dagar som standard
     const [selectedDate, setSelectedDate] = useState<string>("");
@@ -55,13 +58,10 @@ export const HomePage = () => {
 
     // Håll "Alla Orter" överst och övriga orter deduplicerade i svensk bokstavsordning
     const mergedCities = normalizeCities([...cities, rawCity]);
-    const matchedCity =
-        mergedCities.find((c) => c.toLocaleLowerCase("sv-SE") === rawCity.toLocaleLowerCase("sv-SE")) ?? rawCity;
+    const matchedCity = mergedCities.find((c) => c.toLocaleLowerCase("sv-SE") === rawCity.toLocaleLowerCase("sv-SE")) ?? rawCity;
     const city = matchedCity;
 
-    const otherCities = mergedCities
-        .filter((c) => c.toLocaleLowerCase("sv-SE") !== "alla orter")
-        .sort((a, b) => a.localeCompare(b, "sv-SE"));
+    const otherCities = mergedCities.filter((c) => c.toLocaleLowerCase("sv-SE") !== "alla orter").sort((a, b) => a.localeCompare(b, "sv-SE"));
 
     const cityOptions = ["Alla Orter", ...otherCities];
 
@@ -91,6 +91,7 @@ export const HomePage = () => {
             if (!isMounted) return;
             setIsLoading(true);
             setErrorMessage(null);
+            setVisibleCount(INITIAL_VISIBLE_GAMES);
 
             try {
                 const data = await getGames(city);
@@ -122,6 +123,9 @@ export const HomePage = () => {
 
         return true;
     });
+
+    const visibleGames = filteredGames.slice(0, visibleCount);
+    const remainingGames = filteredGames.length - visibleGames.length;
 
     const openDatePicker = () => {
         const input = dateInputRef.current;
@@ -236,12 +240,6 @@ export const HomePage = () => {
             <section className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-10">
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                     <h2 className="text-2xl font-extrabold text-white sm:text-3xl">Kommande spel i {city}</h2>
-
-                    {games.length > 0 && (
-                        <Link to={`/utforska?city=${encodeURIComponent(city)}`} className="font-bold text-[#8AB0E3] hover:underline">
-                            Visa alla spel →
-                        </Link>
-                    )}
                 </div>
 
                 {/* FILTER (Datum & Nivå) */}
@@ -279,7 +277,10 @@ export const HomePage = () => {
                                         <button
                                             type="button"
                                             aria-label="Rensa valt datum"
-                                            onClick={() => setSelectedDate("")}
+                                            onClick={() => {
+                                                setSelectedDate("");
+                                                setVisibleCount(INITIAL_VISIBLE_GAMES);
+                                            }}
                                             className="ml-2 inline-flex h-6 w-6 items-center justify-center rounded-md text-xs text-[#8AB0E3] transition hover:bg-white/10 hover:text-white"
                                         >
                                             ✕
@@ -292,7 +293,10 @@ export const HomePage = () => {
                                         tabIndex={-1}
                                         aria-hidden="true"
                                         value={selectedDate}
-                                        onChange={(e) => setSelectedDate(e.target.value)}
+                                        onChange={(e) => {
+                                            setSelectedDate(e.target.value);
+                                            setVisibleCount(INITIAL_VISIBLE_GAMES);
+                                        }}
                                         className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
                                     />
                                 </div>
@@ -303,7 +307,10 @@ export const HomePage = () => {
                                 <div className="relative min-w-44">
                                     <select
                                         value={level}
-                                        onChange={(e) => setSelectedLevel(e.target.value)}
+                                        onChange={(e) => {
+                                            setSelectedLevel(e.target.value);
+                                            setVisibleCount(INITIAL_VISIBLE_GAMES);
+                                        }}
                                         className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-[#2A3655] bg-[#172241] pl-3.5 pr-11 text-sm font-bold text-white outline-none focus:border-[#8AB0E3]"
                                     >
                                         <option value="all">Alla nivåer</option>
@@ -327,7 +334,9 @@ export const HomePage = () => {
                             </label>
                         </div>
 
-                        <span className="text-sm font-semibold text-white/70">{filteredGames.length} spel</span>
+                        <span className="text-sm font-semibold text-white/70">
+                            Visar {visibleGames.length} av {filteredGames.length} spel
+                        </span>
                     </div>
                 )}
 
@@ -349,7 +358,10 @@ export const HomePage = () => {
                             {selectedDate && (
                                 <button
                                     type="button"
-                                    onClick={() => setSelectedDate("")}
+                                    onClick={() => {
+                                        setSelectedDate("");
+                                        setVisibleCount(INITIAL_VISIBLE_GAMES);
+                                    }}
                                     className="rounded-xl border border-[#2A3655] bg-[#172241] px-5 py-3 text-sm font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3] hover:text-white"
                                 >
                                     Visa alla dagar
@@ -366,11 +378,25 @@ export const HomePage = () => {
                 )}
 
                 {!isLoading && !errorMessage && filteredGames.length > 0 && (
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                        {filteredGames.map((game) => (
-                            <GameCard key={game.id} game={game} />
-                        ))}
-                    </div>
+                    <>
+                        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                            {visibleGames.map((game) => (
+                                <GameCard key={game.id} game={game} />
+                            ))}
+                        </div>
+
+                        {remainingGames > 0 && (
+                            <div className="mt-8 flex justify-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setVisibleCount((prev) => prev + INITIAL_VISIBLE_GAMES)}
+                                    className="rounded-xl border border-[#2A3655] bg-[#172241] px-6 py-3 text-sm font-bold text-white transition hover:border-[#8AB0E3] hover:text-[#8AB0E3]"
+                                >
+                                    Visa mer ({remainingGames} kvar)
+                                </button>
+                            </div>
+                        )}
+                    </>
                 )}
             </section>
         </div>
