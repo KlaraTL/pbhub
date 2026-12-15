@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import LevelBadge from "../components/auth/LevelBadge";
 import CoachCard from "../components/CoachCard";
 import GameCard from "../components/GameCard";
@@ -65,6 +65,7 @@ const ExplorePage = () => {
     const { currentUser, profile } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
+    const location = useLocation();
 
     // Flik, ort och sökord läses direkt från URL:en ("Alla orter" = tom sträng som default)
     const rawTab = searchParams.get("tab");
@@ -344,6 +345,8 @@ const ExplorePage = () => {
         }`,
     }[activeTab];
 
+    const createGamePath = city ? `/skapa-spel?city=${encodeURIComponent(city)}` : "/skapa-spel";
+
     return (
         <div className="relative left-1/2 -mt-6 min-h-[calc(100vh-4rem)] w-screen -translate-x-1/2 overflow-x-clip bg-[#0F1830] px-4 pb-16 pt-10 text-white sm:px-6 lg:px-8">
             <div className="mx-auto max-w-4xl">
@@ -472,7 +475,14 @@ const ExplorePage = () => {
                     {activeTab === "games" && !isLoading && (
                         <>
                             {games.length === 0 ? (
-                                <Empty title="Inga kommande spel" text="Bli först med att skapa ett spel här." />
+                                <Empty
+                                    title="Inga kommande spel"
+                                    text="Bli först med att skapa ett spel här."
+                                    link={{
+                                        to: createGamePath,
+                                        label: "Skapa spel",
+                                    }}
+                                />
                             ) : (
                                 <>
                                     <div className="grid gap-5 sm:grid-cols-2">
@@ -493,7 +503,11 @@ const ExplorePage = () => {
                                 <Empty
                                     title="Logga in för att se spelare"
                                     text="Av integritetsskäl visas spelare bara för inloggade."
-                                    link={{ to: "/login", label: "Logga in" }}
+                                    link={{
+                                        to: "/logga-in",
+                                        label: "Logga in",
+                                        state: { from: `${location.pathname}${location.search}` },
+                                    }}
                                 />
                             ) : isLoading ? null : players.length === 0 ? (
                                 <Empty title="Inga andra spelare här än" text="Prova ett annat sökord eller byt ort." />
@@ -549,12 +563,12 @@ const ExplorePage = () => {
 };
 
 // Tomt läge, som används i alla flikar
-const Empty = ({ title, text, link }: { title: string; text: string; link?: { to: string; label: string } }) => (
+const Empty = ({ title, text, link }: { title: string; text: string; link?: { to: string; label: string; state?: unknown } }) => (
     <div className="rounded-2xl border-2 border-dashed border-[#2A3655] p-10 text-center">
         <p className="text-xl font-bold">{title}</p>
         <p className="mt-2 text-[#A3AEC4]">{text}</p>
         {link && (
-            <Link to={link.to} className="mt-5 inline-flex h-12 items-center rounded-xl bg-ball px-6 font-bold text-navy">
+            <Link to={link.to} state={link.state} className="mt-5 inline-flex h-12 items-center rounded-xl bg-ball px-6 font-bold text-navy">
                 {link.label}
             </Link>
         )}

@@ -88,7 +88,7 @@ export const Navigation = () => {
                     {/* LOGGAN */}
                     <Link to="/" className="flex shrink-0 items-center gap-2 font-['Bungee'] text-lg sm:text-xl">
                         <span className="inline-block h-7 w-7 shrink-0 rounded-full border-2 border-white bg-ball" />
-                        The PBhub
+                        PickleConnect
                     </Link>
 
                     {/* DESKTOP-LÄNKAR */}

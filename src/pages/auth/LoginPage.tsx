@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { LoginFormData } from "../../types/form.types";
 import useAuth from "../../hooks/useAuth";
 
@@ -13,6 +13,7 @@ const LoginPage = () => {
     } = useForm<LoginFormData>();
     const { login } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
 
     // Körs när man trycker på Logga in och alla fält är ifyllda
     const onLogin: SubmitHandler<LoginFormData> = async ({ email, password }) => {
@@ -24,7 +25,8 @@ const LoginPage = () => {
             return;
         }
 
-        navigate("/");
+        const destination = (location.state as { from?: string } | null)?.from || "/";
+        navigate(destination, { replace: true });
     };
 
     const inputClass = (hasError: boolean) =>

@@ -10,7 +10,7 @@ const Footer = () => {
                 {/* Vänster: Varumärke */}
                 <div className="text-center sm:text-left">
                     <Link to="/" className="text-base font-extrabold tracking-tight text-white">
-                        The<span className="text-ball">PBHUB</span>
+                        Pickle<span className="text-ball">Connect</span>
                     </Link>
                     <p className="mt-1 text-xs text-[#A3AEC4]/70">Hitta banor, spel, spelare och coacher nära dig.</p>
                 </div>
