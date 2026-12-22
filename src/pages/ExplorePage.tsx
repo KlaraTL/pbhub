@@ -293,11 +293,25 @@ const ExplorePage = () => {
     const match = (...texts: (string | null | undefined)[]) => !q || texts.some((t) => (t ?? "").toLowerCase().includes(q));
     const matchesCity = (value: string | null | undefined) => isAllCities || (value ?? "").trim().toLowerCase() === city.toLowerCase();
 
+    const playerMatchScore = (p: Profile) => {
+        if (!q) return 0;
+        const first = (p.username ?? "").trim().toLowerCase();
+        const last = (p.last_name ?? "").trim().toLowerCase();
+        const full = fullName(p).toLowerCase();
+
+        if (first === q || last === q || full === q) return 0;
+        if (first.startsWith(q) || last.startsWith(q) || full.startsWith(q)) return 1;
+        if (first.includes(q) || last.includes(q)) return 2;
+        return 3;
+    };
+
     const sourceVenues = isSearching && searchVenuesData !== null ? searchVenuesData.filter((v) => matchesCity(v.city)) : (venueResult?.data ?? []);
-    const venues = sourceVenues.filter((v) => match(v.name, v.area, v.city, v.address));
+    const venues = sourceVenues.filter((v) => (isSearching ? match(v.name, v.area, v.address) : match(v.name, v.area, v.city, v.address)));
 
     const sourceGames = isSearching && allGames !== null ? allGames.filter((g) => matchesCity(g.venues?.city)) : (gameResult?.data ?? []);
-    const games = sourceGames.filter((g) => match(g.venues?.name, g.venues?.area, g.venues?.city));
+    const games = sourceGames.filter((g) =>
+        isSearching ? match(g.venues?.name, g.venues?.area) : match(g.venues?.name, g.venues?.area, g.venues?.city),
+    );
 
     const sourceCoaches =
         isSearching && allCoaches !== null
@@ -306,21 +320,29 @@ const ExplorePage = () => {
     const coaches = sourceCoaches.filter((c) => {
         const venueTexts = c.coach_venues.flatMap((cv) => [
             cv.venues?.name,
-            cv.venues?.city,
             (cv.venues as { area?: string | null } | null | undefined)?.area,
+            ...(isSearching ? [] : [cv.venues?.city]),
         ]);
         return match(c.name, ...venueTexts);
     });
 
     const sourcePlayers = isSearching && allPlayers !== null ? allPlayers.filter((p) => matchesCity(p.city)) : (playerResult?.data ?? []);
     const players = sourcePlayers
-        .filter((p) => (isSearching || p.id !== currentUser?.id) && match(p.username, p.last_name, p.city))
-        .sort((a, b) =>
-            profile
+        .filter((p) => {
+            if (!isSearching && p.id === currentUser?.id) return false;
+            if (!q) return true;
+            return (p.username ?? "").toLowerCase().includes(q) || (p.last_name ?? "").toLowerCase().includes(q);
+        })
+        .sort((a, b) => {
+            if (isSearching) {
+                const scoreDiff = playerMatchScore(a) - playerMatchScore(b);
+                if (scoreDiff !== 0) return scoreDiff;
+            }
+            return profile
                 ? Math.abs((LEVEL_ORDER[a.level] ?? 0) - (LEVEL_ORDER[profile.level] ?? 0)) -
-                  Math.abs((LEVEL_ORDER[b.level] ?? 0) - (LEVEL_ORDER[profile.level] ?? 0))
-                : 0,
-        );
+                      Math.abs((LEVEL_ORDER[b.level] ?? 0) - (LEVEL_ORDER[profile.level] ?? 0))
+                : 0;
+        });
 
     const isSearchDataReady = searchVenuesData !== null && allGames !== null && allCoaches !== null && (!currentUser || allPlayers !== null);
 
@@ -332,22 +354,27 @@ const ExplorePage = () => {
     };
 
     const globalCounts: Record<Tab, number> = {
-        venues: (searchVenuesData ?? []).filter((v) => match(v.name, v.area, v.city, v.address)).length,
-        games: (allGames ?? []).filter((g) => match(g.venues?.name, g.venues?.area, g.venues?.city)).length,
-        players: (allPlayers ?? []).filter((p) => (isSearching || p.id !== currentUser?.id) && match(p.username, p.last_name, p.city)).length,
+        venues: (searchVenuesData ?? []).filter((v) => (isSearching ? match(v.name, v.area, v.address) : match(v.name, v.area, v.city, v.address)))
+            .length,
+        games: (allGames ?? []).filter((g) =>
+            isSearching ? match(g.venues?.name, g.venues?.area) : match(g.venues?.name, g.venues?.area, g.venues?.city),
+        ).length,
+        players: (allPlayers ?? []).filter((p) => {
+            if (!isSearching && p.id === currentUser?.id) return false;
+            if (!q) return true;
+            return (p.username ?? "").toLowerCase().includes(q) || (p.last_name ?? "").toLowerCase().includes(q);
+        }).length,
         coaches: (allCoaches ?? []).filter((c) => {
             const venueTexts = c.coach_venues.flatMap((cv) => [
                 cv.venues?.name,
-                cv.venues?.city,
                 (cv.venues as { area?: string | null } | null | undefined)?.area,
+                ...(isSearching ? [] : [cv.venues?.city]),
             ]);
             return match(c.name, ...venueTexts);
         }).length,
     };
 
-    const hasExactPlayerMatch = players.some(
-        (p) => (p.username ?? "").trim().toLowerCase() === q || (p.last_name ?? "").trim().toLowerCase() === q || fullName(p).toLowerCase() === q,
-    );
+    const hasExactPlayerMatch = players.some((p) => playerMatchScore(p) === 0);
 
     const activeTab: Tab =
         isSearching && isSearchDataReady && manualTabForQuery !== q
