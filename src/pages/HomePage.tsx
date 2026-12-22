@@ -53,7 +53,7 @@ export const HomePage = () => {
     const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
     // Använd manuellt vald ort, annars profilens ort, annars "Alla Orter"
-    const rawCity = (selectedCity ?? profile?.city ?? "Alla Orter").trim() || "Alla Orter";
+    const rawCity = (selectedCity ?? profile?.city ?? "Alla orter").trim() || "Alla orter";
     const level = selectedLevel ?? profile?.level ?? "all";
 
     // Håll "Alla Orter" överst och övriga orter deduplicerade i svensk bokstavsordning
@@ -63,7 +63,7 @@ export const HomePage = () => {
 
     const otherCities = mergedCities.filter((c) => c.toLocaleLowerCase("sv-SE") !== "alla orter").sort((a, b) => a.localeCompare(b, "sv-SE"));
 
-    const cityOptions = ["Alla Orter", ...otherCities];
+    const cityOptions = ["Alla orter", ...otherCities];
 
     // 1. Hämta orter i bokstavsordning
     useEffect(() => {
@@ -158,11 +158,28 @@ export const HomePage = () => {
                             e.preventDefault();
                             const params = new URLSearchParams();
                             const trimmed = searchQuery.trim();
-                            if (trimmed) {
-                                params.set("q", trimmed);
-                            } else if (selectedCity) {
-                                params.set("city", selectedCity);
+
+                            const matchedCityOption = trimmed
+                                ? cityOptions.find(
+                                      (c) =>
+                                          c.toLocaleLowerCase("sv-SE") !== "alla orter" &&
+                                          c.toLocaleLowerCase("sv-SE") === trimmed.toLocaleLowerCase("sv-SE"),
+                                  )
+                                : undefined;
+
+                            if (matchedCityOption) {
+                                // Användaren sökte på en ort -> byt orten direkt till den orten
+                                params.set("city", matchedCityOption);
+                            } else {
+                                // Användaren sökte på t.ex. ett namn eller en bana -> behåll vald ort
+                                if (trimmed) {
+                                    params.set("q", trimmed);
+                                }
+                                if (city && city.toLocaleLowerCase("sv-SE") !== "alla orter") {
+                                    params.set("city", city);
+                                }
                             }
+
                             const queryString = params.toString();
                             navigate(queryString ? `/utforska?${queryString}` : "/utforska");
                         }}

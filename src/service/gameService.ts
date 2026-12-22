@@ -33,7 +33,7 @@ const formatCityName = (raw: string) =>
 // Hämtar kommande spel i en ort (eller i alla orter om city är tom), sorterade på tid
 export const getGames = async (city: string) => {
     const cleanCity = city.trim();
-    const hasCityFilter = Boolean(cleanCity && cleanCity !== "Alla Orter");
+    const hasCityFilter = Boolean(cleanCity && cleanCity !== "Alla orter");
     const targetCityKey = cleanCity.toLocaleLowerCase("sv-SE");
 
     let matchingVenueIds: string[] | null = null;
