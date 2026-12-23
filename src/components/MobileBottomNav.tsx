@@ -112,39 +112,39 @@ const MobileBottomNav = ({ unreadChatCount = 0 }: Props) => {
           ];
 
     return (
-        <nav
-            aria-label="Mobilmeny"
-            className="fixed inset-x-0 bottom-0 z-50 border-t border-[#2A3655] bg-[#131C36]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
-        >
-            <ul className="mx-auto flex h-16 max-w-lg items-center justify-around px-1">
-                {navItems.map((item) => (
-                    <li key={item.to} className="flex-1">
-                        <NavLink
-                            to={item.to}
-                            end={item.to === "/"}
-                            className={({ isActive }) =>
-                                `relative flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
-                                    isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
-                                }`
-                            }
-                        >
-                            <span className="relative inline-flex items-center justify-center">
-                                {item.icon}
-                                {typeof item.badge === "number" && item.badge > 0 && (
-                                    <span
-                                        aria-label={`${item.badge} olästa meddelanden`}
-                                        className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white"
-                                    >
-                                        {item.badge > 9 ? "9+" : item.badge}
-                                    </span>
-                                )}
-                            </span>
-                            <span className="truncate">{item.label}</span>
-                        </NavLink>
-                    </li>
-                ))}
-            </ul>
-        </nav>
+        <div className="fixed inset-x-0 bottom-0 z-50 md:hidden">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -bottom-12 top-0 border-t border-[#2A3655] bg-[#131C36]" />
+            <nav aria-label="Mobilmeny" className="relative pb-[env(safe-area-inset-bottom)]">
+                <ul className="mx-auto flex h-16 max-w-lg items-center justify-around px-1">
+                    {navItems.map((item) => (
+                        <li key={item.to} className="flex-1">
+                            <NavLink
+                                to={item.to}
+                                end={item.to === "/"}
+                                className={({ isActive }) =>
+                                    `relative flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-bold transition ${
+                                        isActive ? "text-ball" : "text-[#A3AEC4] hover:text-white"
+                                    }`
+                                }
+                            >
+                                <span className="relative inline-flex items-center justify-center">
+                                    {item.icon}
+                                    {typeof item.badge === "number" && item.badge > 0 && (
+                                        <span
+                                            aria-label={`${item.badge} olästa meddelanden`}
+                                            className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white"
+                                        >
+                                            {item.badge > 9 ? "9+" : item.badge}
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="truncate">{item.label}</span>
+                            </NavLink>
+                        </li>
+                    ))}
+                </ul>
+            </nav>
+        </div>
     );
 };
 

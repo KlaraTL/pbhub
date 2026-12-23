@@ -83,7 +83,7 @@ export const Navigation = () => {
 
     return (
         <>
-            <header className="sticky top-0 z-40 bg-navy text-white">
+            <header className="fixed inset-x-0 top-0 z-40 bg-navy pt-[env(safe-area-inset-top)] text-white">
                 <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
                     {/* LOGGAN */}
                     <Link to="/" className="flex shrink-0 items-center gap-2 font-['Bungee'] text-lg sm:text-xl">
@@ -149,6 +149,8 @@ export const Navigation = () => {
                     </div>
                 </nav>
             </header>
+
+            <div aria-hidden="true" className="h-[calc(4rem+env(safe-area-inset-top))]" />
 
             <MobileBottomNav unreadChatCount={visibleUnread} />
         </>
