@@ -1,4 +1,4 @@
-# 🏓 Pickleball-appen (byt till ert projektnamn!)
+# 🏓 Pickleball
 
 Hitta öppna spel, kolla banor och priser, snacka ihop er med spelare och slipp undra om någon faktiskt kommer dyka upp på banan. Byggd för stunder när man hellre spelar än skriver långa gruppmejl om vem som kan klockan 18.30.
 
