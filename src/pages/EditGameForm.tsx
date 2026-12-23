@@ -277,9 +277,6 @@ const EditGameForm = ({ game, isAdmin, onSaved, onCancel }: Props) => {
                     </div>
 
                     <div className="grid min-w-0 gap-4 sm:grid-cols-2 sm:gap-5">
-                        <Field label="Bankostnad (valfritt)">
-                            <input placeholder="T.ex. 80 kr/pers eller 320 kr/bana" className={mobileSafeInput()} {...register("venuePrice")} />
-                        </Field>
                         <Field label="Datum" error={errors.date}>
                             <input type="date" className={mobileSafeInput(!!errors.date)} {...register("date", { required: "Välj ett datum" })} />
                         </Field>

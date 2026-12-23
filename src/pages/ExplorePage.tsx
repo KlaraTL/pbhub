@@ -20,7 +20,6 @@ type Tab = "venues" | "games" | "players" | "coaches";
 const ALL_CITIES = "";
 const PAGE_SIZE = 10;
 
-// Flikarna, med färgen på pricken
 const TABS: { value: Tab; label: string; dot: string }[] = [
     { value: "venues", label: "Banor", dot: "#8AB0E3" },
     { value: "games", label: "Spel", dot: "#7FB0E8" },
@@ -49,6 +48,16 @@ const initials = (name: string) =>
         .join("")
         .toUpperCase();
 
+const matchesQueryText = (query: string, ...texts: (string | null | undefined)[]) => {
+    if (!query) return true;
+    return texts.some((raw) => {
+        const text = (raw ?? "").toLowerCase();
+        if (!text) return false;
+        const words = text.split(/[^a-zåäö0-9]+/i).filter(Boolean);
+        return words.some((w) => w.startsWith(query));
+    });
+};
+
 const PlayerAvatar = ({ name, src }: { name: string; src?: string | null }) => {
     const [failed, setFailed] = useState(false);
     const cleanSrc = !failed && src?.trim() ? src.trim() : null;
@@ -66,13 +75,46 @@ const PlayerAvatar = ({ name, src }: { name: string; src?: string | null }) => {
     );
 };
 
+type EmptyProps = {
+    title: string;
+    text: string;
+    link?: { to: string; label: string; state?: unknown };
+    onSearchAllCities?: () => void;
+};
+
+const Empty = ({ title, text, link, onSearchAllCities }: EmptyProps) => (
+    <div className="rounded-2xl border border-[#2A3655] bg-[#172241]/70 p-8 text-center">
+        <h2 className="text-xl font-extrabold text-white">{title}</h2>
+        <p className="mt-2 text-sm text-[#A3AEC4]">{text}</p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            {link && (
+                <Link
+                    to={link.to}
+                    state={link.state}
+                    className="rounded-xl bg-ball px-5 py-2.5 text-sm font-bold text-navy transition hover:brightness-105"
+                >
+                    {link.label}
+                </Link>
+            )}
+            {onSearchAllCities && (
+                <button
+                    type="button"
+                    onClick={onSearchAllCities}
+                    className="rounded-xl border border-[#2A3655] bg-[#0F1830] px-5 py-2.5 text-sm font-bold text-white transition hover:border-[#8AB0E3]"
+                >
+                    Sök i alla orter
+                </button>
+            )}
+        </div>
+    </div>
+);
+
 const ExplorePage = () => {
     const { currentUser, profile } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
     const location = useLocation();
 
-    // Flik, ort och sökord läses direkt från URL:en ("Alla orter" = tom sträng som default)
     const rawTab = searchParams.get("tab");
     const tab: Tab = isValidTab(rawTab) ? rawTab : "venues";
     const rawCityParam = searchParams.get("city");
@@ -88,7 +130,6 @@ const ExplorePage = () => {
     const q = trimmedSearch.toLowerCase();
     const isSearching = q.length > 0;
 
-    // Vi kopplar extra visade rader till aktuell ort, flik och sökord så det automatiskt nollställs vid ändring
     const filterKey = `${city}|${tab}|${q}`;
     const [extraCountsState, setExtraCountsState] = useState<{ key: string; counts: Record<Tab, number> }>({
         key: filterKey,
@@ -105,12 +146,10 @@ const ExplorePage = () => {
         coaches: PAGE_SIZE + extraCounts.coaches,
     };
 
-    // Se till att aktiv ort (om vald) finns med i dropdownen utan dubbletter
     const cityOptions = Array.from(new Set([...cities, ...(city ? [city] : [])].map((c) => c.trim()).filter((c) => !isAllCityValue(c)))).sort(
         (a, b) => a.localeCompare(b, "sv"),
     );
 
-    // Hämta orter i bokstavsordning
     useEffect(() => {
         let cancelled = false;
         supabase
@@ -164,19 +203,16 @@ const ExplorePage = () => {
         }
     };
 
-    // Data per flik. Vi sparar vilken ort den hämtades för ("" = alla orter).
     const [venueResult, setVenueResult] = useState<{ city: string; data: Venue[] } | null>(null);
     const [gameResult, setGameResult] = useState<{ city: string; data: Game[] } | null>(null);
     const [playerResult, setPlayerResult] = useState<{ city: string; data: Profile[] } | null>(null);
     const [coachResult, setCoachResult] = useState<{ city: string; data: Coach[] } | null>(null);
 
-    // Data för sökning när man skriver ett sökord
     const [searchVenuesData, setSearchVenuesData] = useState<Venue[] | null>(null);
     const [allGames, setAllGames] = useState<Game[] | null>(null);
     const [allPlayers, setAllPlayers] = useState<Profile[] | null>(null);
     const [allCoaches, setAllCoaches] = useState<Coach[] | null>(null);
 
-    // Hämta platser, spel, spelare och coacher för vald ort eller alla orter
     useEffect(() => {
         let cancelled = false;
 
@@ -220,7 +256,6 @@ const ExplorePage = () => {
         };
     }, [city, isAllCities, currentUser]);
 
-    // Sökning på banor + bakgrundsdata för spel, spelare och coacher
     useEffect(() => {
         if (!isSearching) return;
         let cancelled = false;
@@ -268,7 +303,6 @@ const ExplorePage = () => {
         };
     }, [isSearching, trimmedSearch, allGames, allCoaches, allPlayers, currentUser]);
 
-    // Om användaren kom hit med ett sökord som egentligen är en ort (t.ex. "Åkarp"), byt orten direkt till Banor
     useEffect(() => {
         if (!isSearching || draftQuery !== null) return;
 
@@ -290,7 +324,6 @@ const ExplorePage = () => {
         }
     }, [isSearching, draftQuery, q, cities, searchVenuesData, setSearchParams]);
 
-    const match = (...texts: (string | null | undefined)[]) => !q || texts.some((t) => (t ?? "").toLowerCase().includes(q));
     const matchesCity = (value: string | null | undefined) => isAllCities || (value ?? "").trim().toLowerCase() === city.toLowerCase();
 
     const playerMatchScore = (p: Profile) => {
@@ -306,11 +339,13 @@ const ExplorePage = () => {
     };
 
     const sourceVenues = isSearching && searchVenuesData !== null ? searchVenuesData.filter((v) => matchesCity(v.city)) : (venueResult?.data ?? []);
-    const venues = sourceVenues.filter((v) => (isSearching ? match(v.name, v.area, v.address) : match(v.name, v.area, v.city, v.address)));
+    const venues = sourceVenues.filter((v) =>
+        isSearching ? matchesQueryText(q, v.name, v.area, v.address) : matchesQueryText(q, v.name, v.area, v.city, v.address),
+    );
 
     const sourceGames = isSearching && allGames !== null ? allGames.filter((g) => matchesCity(g.venues?.city)) : (gameResult?.data ?? []);
     const games = sourceGames.filter((g) =>
-        isSearching ? match(g.venues?.name, g.venues?.area) : match(g.venues?.name, g.venues?.area, g.venues?.city),
+        isSearching ? matchesQueryText(q, g.venues?.name, g.venues?.area) : matchesQueryText(q, g.venues?.name, g.venues?.area, g.venues?.city),
     );
 
     const sourceCoaches =
@@ -323,7 +358,7 @@ const ExplorePage = () => {
             (cv.venues as { area?: string | null } | null | undefined)?.area,
             ...(isSearching ? [] : [cv.venues?.city]),
         ]);
-        return match(c.name, ...venueTexts);
+        return matchesQueryText(q, c.name, ...venueTexts);
     });
 
     const sourcePlayers = isSearching && allPlayers !== null ? allPlayers.filter((p) => matchesCity(p.city)) : (playerResult?.data ?? []);
@@ -331,7 +366,7 @@ const ExplorePage = () => {
         .filter((p) => {
             if (!isSearching && p.id === currentUser?.id) return false;
             if (!q) return true;
-            return (p.username ?? "").toLowerCase().includes(q) || (p.last_name ?? "").toLowerCase().includes(q);
+            return matchesQueryText(q, p.username, p.last_name);
         })
         .sort((a, b) => {
             if (isSearching) {
@@ -354,15 +389,16 @@ const ExplorePage = () => {
     };
 
     const globalCounts: Record<Tab, number> = {
-        venues: (searchVenuesData ?? []).filter((v) => (isSearching ? match(v.name, v.area, v.address) : match(v.name, v.area, v.city, v.address)))
-            .length,
+        venues: (searchVenuesData ?? []).filter((v) =>
+            isSearching ? matchesQueryText(q, v.name, v.area, v.address) : matchesQueryText(q, v.name, v.area, v.city, v.address),
+        ).length,
         games: (allGames ?? []).filter((g) =>
-            isSearching ? match(g.venues?.name, g.venues?.area) : match(g.venues?.name, g.venues?.area, g.venues?.city),
+            isSearching ? matchesQueryText(q, g.venues?.name, g.venues?.area) : matchesQueryText(q, g.venues?.name, g.venues?.area, g.venues?.city),
         ).length,
         players: (allPlayers ?? []).filter((p) => {
             if (!isSearching && p.id === currentUser?.id) return false;
             if (!q) return true;
-            return (p.username ?? "").toLowerCase().includes(q) || (p.last_name ?? "").toLowerCase().includes(q);
+            return matchesQueryText(q, p.username, p.last_name);
         }).length,
         coaches: (allCoaches ?? []).filter((c) => {
             const venueTexts = c.coach_venues.flatMap((cv) => [
@@ -370,7 +406,7 @@ const ExplorePage = () => {
                 (cv.venues as { area?: string | null } | null | undefined)?.area,
                 ...(isSearching ? [] : [cv.venues?.city]),
             ]);
-            return match(c.name, ...venueTexts);
+            return matchesQueryText(q, c.name, ...venueTexts);
         }).length,
     };
 
@@ -380,10 +416,12 @@ const ExplorePage = () => {
         isSearching && isSearchDataReady && manualTabForQuery !== q
             ? hasExactPlayerMatch && tab === "venues"
                 ? "players"
-                : counts[tab] === 0
-                  ? ((["players", "games", "coaches", "venues"] as Tab[]).find((t) => counts[t] > 0) ??
-                    (["players", "games", "coaches", "venues"] as Tab[]).find((t) => globalCounts[t] > 0) ??
-                    tab)
+                : counts[tab] === 0 && !(tab === "players" && !currentUser)
+                  ? !currentUser
+                      ? "players"
+                      : ((["players", "games", "coaches", "venues"] as Tab[]).find((t) => counts[t] > 0) ??
+                        (["players", "games", "coaches", "venues"] as Tab[]).find((t) => globalCounts[t] > 0) ??
+                        tab)
                   : tab
             : tab;
 
@@ -691,59 +729,29 @@ const ExplorePage = () => {
                     )}
 
                     {activeTab === "coaches" && !isLoading && (
-                        <div className="flex flex-col gap-4">
-                            {coaches.length === 0 && (
+                        <>
+                            {coaches.length === 0 ? (
                                 <Empty
-                                    title="Inga coacher här än"
+                                    title="Inga coacher hittades"
                                     text="Prova ett annat sökord eller byt ort."
                                     onSearchAllCities={showAllCitiesFallback ? () => handleCityChange(ALL_CITIES) : undefined}
                                 />
+                            ) : (
+                                <>
+                                    <div className="grid gap-5 sm:grid-cols-2">
+                                        {visibleCoaches.map((coach) => (
+                                            <CoachCard key={coach.id} coach={coach} />
+                                        ))}
+                                    </div>
+                                    <div className="flex justify-center">{renderShowMoreButton("coaches", coaches.length)}</div>
+                                </>
                             )}
-                            {visibleCoaches.map((coach) => (
-                                <CoachCard key={coach.id} coach={coach} />
-                            ))}
-                            <div className="flex justify-center">{renderShowMoreButton("coaches", coaches.length)}</div>
-                        </div>
+                        </>
                     )}
                 </div>
             </div>
         </div>
     );
 };
-
-const Empty = ({
-    title,
-    text,
-    link,
-    onSearchAllCities,
-}: {
-    title: string;
-    text: string;
-    link?: { to: string; label: string; state?: unknown };
-    onSearchAllCities?: () => void;
-}) => (
-    <div className="rounded-2xl border-2 border-dashed border-[#2A3655] p-10 text-center">
-        <p className="text-xl font-bold">{title}</p>
-        <p className="mt-2 text-[#A3AEC4]">{text}</p>
-        {(link || onSearchAllCities) && (
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                {onSearchAllCities && (
-                    <button
-                        type="button"
-                        onClick={onSearchAllCities}
-                        className="inline-flex h-12 items-center rounded-xl border border-[#2A3655] bg-[#172241] px-6 font-bold text-[#8AB0E3] transition hover:border-[#8AB0E3] hover:text-white"
-                    >
-                        Sök i alla orter
-                    </button>
-                )}
-                {link && (
-                    <Link to={link.to} state={link.state} className="inline-flex h-12 items-center rounded-xl bg-ball px-6 font-bold text-navy">
-                        {link.label}
-                    </Link>
-                )}
-            </div>
-        )}
-    </div>
-);
 
 export default ExplorePage;
