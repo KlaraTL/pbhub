@@ -35,7 +35,7 @@ const NavAvatar = ({ name, src }: { name?: string | null; src?: string | null })
 };
 
 export const Navigation = () => {
-    const { currentUser, profile } = useAuth();
+    const { currentUser, profile, isProfileLoading } = useAuth();
     const location = useLocation();
     const [unread, setUnread] = useState(0);
     const userId = currentUser?.id;
@@ -116,7 +116,7 @@ export const Navigation = () => {
 
                     {/* HÖGERDEL */}
                     <div className="flex items-center gap-2.5">
-                        {profile ? (
+                        {currentUser ? (
                             <>
                                 <Link to="/skapa-spel" className="rounded-md bg-ball px-3.5 py-2 text-sm font-bold text-navy sm:px-4 sm:text-base">
                                     + Skapa spel
@@ -129,9 +129,13 @@ export const Navigation = () => {
                                     Logga ut
                                 </Link>
 
-                                <Link to="/profil" aria-label="Din profil" className="hidden shrink-0 rounded-full md:block">
-                                    <NavAvatar key={profile.avatar_url || profile.id} name={profile.username} src={profile.avatar_url} />
-                                </Link>
+                                {profile ? (
+                                    <Link to="/profil" aria-label="Din profil" className="hidden shrink-0 rounded-full md:block">
+                                        <NavAvatar key={profile.avatar_url || profile.id} name={profile.username} src={profile.avatar_url} />
+                                    </Link>
+                                ) : isProfileLoading ? (
+                                    <span aria-hidden="true" className="hidden h-10 w-10 shrink-0 rounded-full bg-white/15 md:block" />
+                                ) : null}
                             </>
                         ) : (
                             <>

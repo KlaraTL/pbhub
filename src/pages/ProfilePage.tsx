@@ -222,17 +222,11 @@ const ProfilePage = () => {
                                 <span>Ort</span>
                                 <input
                                     type="text"
-                                    list="profile-city-list"
                                     autoComplete="off"
                                     placeholder="t.ex. Malmö"
                                     className={inputClass(!!errors.city)}
                                     {...register("city", { required: "Skriv din ort" })}
                                 />
-                                <datalist id="profile-city-list">
-                                    {cities.map((c) => (
-                                        <option key={c.name} value={c.name} />
-                                    ))}
-                                </datalist>
                                 {errors.city && <span className="text-xs font-medium text-red-300">{errors.city.message}</span>}
                             </label>
 

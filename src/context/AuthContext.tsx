@@ -19,6 +19,7 @@ export interface AuthContextValue {
     logout: () => Promise<{ error: AuthError | null }>;
     signup: (email: string, password: string, username: string, city: string, level: string) => Promise<AuthResponse>;
     refreshProfile: () => Promise<void>;
+    isLoading: boolean;
     isProfileLoading: boolean;
 }
 

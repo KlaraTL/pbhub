@@ -107,6 +107,7 @@ const AuthContextProvider = ({ children }: PropsWithChildren) => {
                 currentUser,
                 profile,
                 role: profile?.role ?? null,
+                isLoading,
                 isProfileLoading,
                 login,
                 logout,
